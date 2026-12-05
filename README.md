@@ -1,64 +1,131 @@
 # FixMyBlock Philly
 
-A photo-first guide to the right Philly311 category, historical closure times in your ZIP, and similar
-public reports nearby.
+> Photograph a problem on your block — a pothole, dumped trash, graffiti — and get the right Philly 311
+> category, how long it usually takes to close in your ZIP, and whether that block was already reported.
+> You confirm the category; the city does the fixing.
 
-**Status** · Stage 8 React frontend and MapLibre map ready. Zero-shot OpenCLIP provides suggestions for resident confirmation.
+**Status** · Stage 8 of 15 — React frontend + MapLibre map ready, zero-shot OpenCLIP suggestions with
+resident confirmation. Pre-release.
 
-A resident photographs a vehicle on Woodland Avenue and confirms **Abandoned Vehicle** from the
-suggestions. FixMyBlock shows the route to the Philadelphia Police Department, the median time to
-close for comparable cases with the number of cases behind it, and similar public reports nearby.
-The resident finishes the report through the city’s own service. [Philadelphia reporting guidance](https://www.phila.gov/services/streets-sidewalks-alleys/report-a-problem-on-a-city-street-sidewalk-or-alley/report-an-abandoned-vehicle/)
+[![CI](https://github.com/iferdous/FixMyBlock-311/actions/workflows/ci.yml/badge.svg)](https://github.com/iferdous/FixMyBlock-311/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.11-blue)
+![Node](https://img.shields.io/badge/node-24_LTS-green)
+![License](https://img.shields.io/badge/license-MIT-green)
+![Zero-shot Top-1](https://img.shields.io/badge/zero--shot_Top--1-96.7%25-brightgreen)
+![Locked test Top-1](https://img.shields.io/badge/locked_test_Top--1-90.0%25-brightgreen)
 
-## Planned stack
+**Try it locally — 2 commands, no dataset login, no model key:**
 
-| Layer | Tool |
+```bash
+npm --prefix frontend run dev
+# + in a second terminal, with the Python env active:
+# .venv/bin/python -B -m backend.app
+```
+
+[Local demo instructions →](#try-it-yourself)
+
+Live demo: not yet deployed — the app runs locally with the seeded demo dataset (6 photos) and the
+live API on `localhost:8000`. See [Try it yourself](#try-it-yourself).
+
+![Pothole on Woodland Ave — classified as Pothole Repair, median 24.14 days in ZIP 19143 (n=328)](frontend/public/demo-photos/pothole-woodland.jpg)
+
+*A resident photographs a pothole on Woodland Ave. FixMyBlock suggests **Pothole Repair → Department of
+Streets (Street Defect)**, median **24.14 days** to close in ZIP 19143 (**n=328**) vs **12.04 days**
+citywide (**n=8,988**), with similar reports nearby. The resident confirms the category and finishes
+the report through the city's own service.*
+
+## What it does — in 30 seconds
+
+- **Classifies the photo** — OpenCLIP ViT-B/32 suggests the Top-3 Philly 311 categories with match
+  scores ([classify.py](backend/app/classify.py)). The resident confirms one; the model never files
+  anything on its own.
+- **Routes it correctly** — the confirmed category maps to the exact 311 service type and city
+  department, with what happens next ([routing.csv](pipeline/routing.csv)).
+- **Shows the wait + the neighbours** — **730-day** median time-to-close for that category in your
+  ZIP (always with `n`, suppressed below **10**), plus similar public reports within **200 m** in the
+  last **90 days** on a map ([history.py](backend/app/history.py)).
+
+## The example that proves it — Woodland Ave
+
+| Step | What happens |
 | --- | --- |
-| Data | Philadelphia CARTO SQL API and PostgreSQL with PostGIS |
-| Classification | PyTorch and OpenCLIP ViT-B/32 with LAION-2B weights |
-| API | Python, FastAPI, and Pydantic |
-| Frontend | React, TypeScript, Vite, and MapLibre GL JS |
-| Verification | Ruff, pytest, Vitest, and GitHub Actions |
+| **1. Photo** | A resident photographs a vehicle on Woodland Avenue. |
+| **2. Suggest** | FixMyBlock suggests **Abandoned Vehicle** from the Top-3 (resident confirms it). |
+| **3. Route** | Route to the **Philadelphia Police Department** — [reporting guidance](https://www.phila.gov/services/streets-sidewalks-alleys/report-a-problem-on-a-city-street-sidewalk-or-alley/report-an-abandoned-vehicle/) |
+| **4. Wait** | Median time to close for comparable cases with `n` — e.g., potholes in ZIP 19143 take **24.14 days (n=328)** vs **12.04 days citywide (n=8,988)** ([median-table.json](docs/measurements/median-table.json)). |
+| **5. Nearby** | Similar public reports within **200 m** over **90 days**, plotted on the MapLibre map. |
+| **6. Finish** | The resident finishes the report through the city's own service. FixMyBlock does not file it. |
 
-The baseline covers 60 licence-checked internet photos across six frozen photo labels. Philadelphia field collection is optional for v1. [Photo plan](docs/photo-data-plan.md) · [Labelling guide](ml/LABELLING.md) · [Privacy rules](docs/privacy.md) · [Project budget](docs/budget.md)
+## What has been measured
 
-## Name check
-
-**FixMyBlock Philly** follows the name of the GitHub repository created for this project. The city
-qualifier helps distinguish it from existing projects. The GitHub name scan was run on December 4,
-2026. The frontend package is private.
-
-| Candidate | Exact repository name found in GitHub search | Decision |
+| Evidence | Measured result | Scope |
 | --- | --- | --- |
-| FixMyBlock | Yes, including civic projects | Keep with the Philly qualifier |
-| fixmyblock-philly | None in the search results | Use as the basis for the private frontend package name |
-| PhillyFix | None in the search results | Alternative |
-| BlockReport | Yes, including unrelated software | Alternative |
-| 311Lens | Yes, for NYC 311 analytics | Alternative |
-| PotholeLens | None in the search results | Too narrow for the proposed categories |
+| 311 history snapshot | **426,261 service tickets** through Nov 3, 2026; **359 ZIP cohorts** with `n >= 10` | Service tickets only (57.4% of 311 records are Information Requests) ([311-history.md](docs/311-history.md)) |
+| Wait time — potholes, ZIP 19143 | **24.14 days median (n=328)** vs **12.04 days citywide (n=8,988)** | Median, not mean; 730-day window ([median-table.json](docs/measurements/median-table.json)) |
+| Zero-shot baseline | **96.7% Top-1 (58/60)**, **100% Top-3 (60/60)** | Curated Wikimedia Commons cohort, 60 photos, 10/category, prompts v1 ([eval-zero-shot-2026-12-04.md](docs/measurements/eval-zero-shot-2026-12-04.md)) |
+| Locked independent test | **90.0% Top-1 (27/30)**, **100% Top-3 (30/30)**; Wilson 95% CI **74.4–96.5%** | Separate locked Commons test, 30 photos, 5/category ([train-report-2026-12-05.md](docs/measurements/train-report-2026-12-05.md)) |
+| Model selection | Linear probe **83.3% Top-1** on validation; final-layer projection **94.4%** — neither qualified | Validation gate required +5 points (**18/18**); two-stage/LoRA/CNN deferred ([model-study.md](docs/model-study.md)) |
+| API latency | Classify **64.2 ms p50** / **65.2 ms p95** (Linux); Nearby **29.2 ms p50**; History **6.8 ms p50** | Sequential loopback, `n=20`/endpoint; load **3.65 s** Linux / **11.00 s** Apple M1 ([api-benchmark-2026-12-05.md](docs/measurements/api-benchmark-2026-12-05.md)) |
+| Zero-shot CPU latency | Load **1.86 s**; inference **55.27 ms mean** / **61.37 ms p95** | Hosted Linux CPU, `n=66` ([eval-zero-shot-2026-12-04.md](docs/measurements/eval-zero-shot-2026-12-04.md)) |
+| Frontend smoke (local Chrome) | Saved demo **1,694.35 ms** first card; live OpenCLIP clicks **231.92–851.54 ms** (`n=5`) | Local Apple Silicon macOS headless Chrome; 4G not measured ([frontend-stage8-2026-12-05.md](docs/measurements/frontend-stage8-2026-12-05.md)) |
 
-## Development setup
+*Scope: the **96.7%** and **90.0%** are on small, curated Wikimedia Commons cohorts (**60** and **30**
+photos). They are not accuracy on real Philadelphia reports — field collection is deferred, and
+capture conditions in real reports may differ. Match scores are uncalibrated. See
+[eval-zero-shot-2026-12-04.md](docs/measurements/eval-zero-shot-2026-12-04.md) and
+[train-report-2026-12-05.md](docs/measurements/train-report-2026-12-05.md).*
 
-Use Python 3.11 and Node 24 LTS. Run these commands from the SSK checkout. The environment,
-dependency caches, and temporary files will stay on the same drive.
+[Results and errors](docs/measurements/eval-zero-shot-2026-12-04.md) ·
+[Evaluation method](docs/zero-shot.md) ·
+[Stage 6 measurements](docs/measurements/train-report-2026-12-05.md) ·
+[Study protocol](docs/model-study.md) ·
+[Measured median table](docs/measurements/median-table.json) ·
+[Backend measurements](docs/measurements/api-benchmark-2026-12-05.md) ·
+[Stage 8 frontend measurements](docs/measurements/frontend-stage8-2026-12-05.md)
 
-```sh
-. ./scripts/ssk-env.sh
-nvm use  # If Node is managed by nvm
+## How it works
 
-# First-time setup with an installed Python 3.11.
-test -x .venv/bin/python || python3.11 -m venv .venv
-.venv/bin/python -m pip install -r requirements-dev.txt
+```mermaid
+flowchart LR
+    A[Photo / ZIP] --> B[OpenCLIP<br/>Top-3 suggestions]
+    B --> C[Resident confirms<br/>one category]
+    C --> D[Routing<br/>311 service + dept]
+    D --> E[PostGIS<br/>median + nearby]
+    E --> F[React + MapLibre<br/>cards + map]
+    A -.-> G[CARTO 311 history<br/>426,261 tickets]
+    G --> E
+```
+
+- **Classify** (`backend/app/classify.py`, `ml/`) — OpenCLIP ViT-B/32, prompts `v1`, relative
+  match scores. The model suggests; the resident decides.
+- **Route** (`backend/app/routing.py`) — confirmed category → exact 311 service type + department.
+- **History** (`backend/app/history.py`, `pipeline/`) — PostGIS medians by category/ZIP with `n`,
+  nearby **200 m / 90 days**. Snapshot through Nov 3, 2026.
+- **API** (`backend/app/main.py`) — FastAPI, `POST /classify`, `GET /nearby`, `GET /history`, `429`
+  with `Retry-After`, EXIF stripped in memory.
+- **Frontend** (`frontend/src/`) — React + TypeScript + Vite + MapLibre GL JS, 6 demo photos,
+  `"Saved demo only"` badge when the live API is down.
+
+[Architecture choices](docs/architecture.md)
+
+## Try it yourself
+
+No dataset login and no model key are needed for the saved demo — the seeded demo dataset (6 photos
+in [demo-data.json](frontend/src/demo-data.json)) runs from the repo alone. Full history medians
+and nearby queries use the documented PostGIS ingest/restore path (see
+[docs/311-history.md](docs/311-history.md)), and the public 311 feed snapshot ends on **November 3,
+2026**, so nearby results disclose partial coverage whenever the requested window extends past it.
+
+```bash
+git clone https://github.com/iferdous/FixMyBlock-311.git
+cd FixMyBlock-311
+python3.11 -m venv .venv && source .venv/bin/activate
+python -m pip install -r requirements-dev.txt
 npm --prefix frontend ci
 ```
 
-If Python 3.11 is missing from your PATH, use `uv venv --python 3.11 --seed .venv`
-after sourcing the script. On the existing SSK, uv is available at
-`$FIXMYBLOCK_ROOT/cache/toolchain/uv/bin/uv` and the interpreter is already cached.
-
-Ubuntu CI uses the CPU builds of the same pinned Torch and Torchvision releases. The installation
-steps are in the [CI workflow](.github/workflows/ci.yml).
-[Workflow reliability and reruns](docs/actions.md)
+<details>
+<summary>Run the checks, the API, and the frontend</summary>
 
 ```sh
 .venv/bin/ruff check .
@@ -68,22 +135,20 @@ npm --prefix frontend test
 npm --prefix frontend run build
 ```
 
-Run the API from the SSK checkout with `.venv/bin/python -B -m backend.app`.
-The [API runbook](docs/api.md) covers PostGIS setup and example requests. Run the
-frontend dev server with `npm --prefix frontend run dev`.
+Run the API with `.venv/bin/python -B -m backend.app` (local [Swagger UI](http://127.0.0.1:8000/docs)
+at `http://127.0.0.1:8000/docs` when running; see [API runbook](docs/api.md) for `MODEL_PATH` and
+`DATABASE_URL` setup). Run the frontend dev server with `npm --prefix frontend run dev`.
 
-## Frontend and map
+See also the [architecture overview](docs/architecture.md), the
+[311 ingest runbook](docs/311-ingest.md), the
+[history methodology and restore instructions](docs/311-history.md), and
+[workflow reliability and reruns](docs/actions.md). Ubuntu CI uses the CPU builds of the same
+pinned Torch and Torchvision releases in [ci.yml](.github/workflows/ci.yml).
 
-The Stage 8 web app renders six privacy-reviewed demo photos first alongside JPEG/PNG
-upload and mobile camera capture, interactive Top-3 category selection, Philly311 routing,
-730-day ZIP wait times with `n`, nearby 200 m / 90-day reports, and a MapLibre GL JS vector
-map using OpenFreeMap tiles. When the live API is unavailable, the app displays a
-**Saved demo only** badge and loads pre-computed cases from
-[the seeded demo dataset](frontend/src/demo-data.json).
-[Stage 8 frontend measurements](docs/measurements/frontend-stage8-2026-12-05.md) ·
-[Architecture choices](docs/architecture.md)
+</details>
 
-## Environment
+<details>
+<summary>Environment — verified versions</summary>
 
 Verified on native Apple Silicon on December 4, 2026.
 
@@ -98,58 +163,92 @@ Verified on native Apple Silicon on December 4, 2026.
 CI checks Python 3.11 and Node 24 on Ubuntu and macOS. Node 24 is the supported LTS line selected
 for this scaffold. [Node.js release schedule](https://nodejs.org/en/about/previous-releases)
 
-## Verified history
+</details>
 
-The initial snapshot contains **426,261 service tickets** and is current through
-**November 3, 2026**. The supported categories have **359 ZIP cohorts** with at least
-10 eligible closures. The median for potholes in ZIP 19143 is **24.14 days (n=328)**,
-compared with **12.04 days citywide (n=8,988)**. [Measured median table](docs/measurements/median-table.json)
+## What it doesn't do — yet
 
-The snapshot was loaded and restored on a temporary Ubuntu runner. The SSK contains the
-encrypted archive and verified checksum. The public feed ends on the date above, so nearby
-results disclose the partial coverage whenever the requested date window extends past it.
+- **No real Philadelphia report photos in v1.** The baseline is **60** licence-checked Wikimedia
+  Commons photos (internet photos), not Philly reports. Field collection (Stage 5) is deferred —
+  Ismam cannot self-collect right now. See [docs/photo-data-plan.md](docs/photo-data-plan.md),
+  [docs/field-collection.md](docs/field-collection.md), and
+  [docs/stage-0-5-audit.md](docs/stage-0-5-audit.md).
+- **CARTO photos exist (454,451 rows with `media_url`) but are not yet used** — decision pending on
+  whether Stage 4 switches to them.
+- **No precision / false-positive rate on real reports.** The **96.7%** and **90.0%** are on small
+  curated Commons cohorts (**60** / **30** photos). Real-report conditions may differ, and overlap
+  with CLIP's pretraining data is unknown ([eval-zero-shot-2026-12-04.md](docs/measurements/eval-zero-shot-2026-12-04.md)).
+- **The rejection rule is disabled for v1.** The experimental rule admitted **1 of 5** unsupported
+  test photos, so it is off — residents must confirm every suggestion
+  ([train-report-2026-12-05.md](docs/measurements/train-report-2026-12-05.md)). All **6**
+  unsupported controls in the baseline received a forced supported label.
+- **Match scores are not probabilities.** They are uncalibrated cosine-similarity scores. The UI
+  shows them as match scores, never as `"71% sure"`.
+- **No filing on your behalf.** FixMyBlock routes and links out to the city's own service (next:
+  Stage 9 link-out verification + text-only fallback). It does not submit a report for you.
+- **No live public demo yet.** The app runs locally via `npm --prefix frontend run dev` and
+  `.venv/bin/python -B -m backend.app`.
+- **The city rebuilt its own 311 app.** FixMyBlock is not a 311 replacement — the edge is
+  classifier + routing + wait time + duplicates only.
 
-See the [architecture overview](docs/architecture.md), the [311 ingest runbook](docs/311-ingest.md),
-and the [history methodology and restore instructions](docs/311-history.md).
+## Tech stack
 
-## Zero-shot photo evaluation
+| Layer | Tool |
+| --- | --- |
+| Data | Philadelphia CARTO SQL API and PostgreSQL with PostGIS |
+| Classification | PyTorch and OpenCLIP ViT-B/32 with LAION-2B weights (`laion2b_s34b_b79k`) |
+| API | Python 3.11, FastAPI, and Pydantic |
+| Frontend | React 19, TypeScript, Vite, and MapLibre GL JS |
+| Verification | Ruff, pytest, Vitest, Playwright smoke, and GitHub Actions |
 
-OpenCLIP ViT-B/32 with `laion2b_s34b_b79k` and prompts v1 scored
-**96.7% Top-1 (58/60)** and **100% Top-3 (60/60)** on the curated Wikimedia
-Commons cohort, with ten photos per category. The single-prompt and ensemble
-results tied. On a hosted Linux CPU, model load took **1.86 s** and ensemble
-inference took **55.27 ms mean** and **61.37 ms p95** across 66 photos.
+[Photo plan](docs/photo-data-plan.md) ·
+[Labelling guide](ml/LABELLING.md) ·
+[Privacy rules](docs/privacy.md) ·
+[Project budget](docs/budget.md)
 
-All six separate unsupported controls received a supported label. The results
-establish a reference for future model and abstention comparisons on held-out
-inputs. [Results and errors](docs/measurements/eval-zero-shot-2026-12-04.md) ·
-[Evaluation method](docs/zero-shot.md)
+## Project structure
 
-## Model selection on an independent test
+```text
+backend/app/        # FastAPI: classify, routing, history, uploads, limits
+pipeline/           # 311 ingest → PostGIS
+ml/                 # CLIP prompts, eval harness, labelling guide
+frontend/src/       # React + TypeScript + Vite + MapLibre
+scripts/            # Benchmark, eval, ingest, demo-seeding tooling
+docs/               # Architecture, measurements, runbooks
+docs/measurements/  # Receipts — every number in "What has been measured" comes from here
+```
 
-The frozen OpenCLIP model scored **90.0% Top-1 (27/30)** and **100% Top-3
-(30/30)** on a separate locked Commons test. The linear probe scored 83.3%
-Top-1 on validation, and the final-layer projection matched the 94.4%
-zero-shot validation result. Neither qualified for the locked test.
+## Tests
 
-The experimental rejection rule admitted one of five unsupported test photos
-and is disabled for v1. Residents must confirm a suggested category.
-[Stage 6 measurements](docs/measurements/train-report-2026-12-05.md) ·
-[Study protocol](docs/model-study.md)
+```bash
+.venv/bin/ruff check .
+.venv/bin/ruff format --check .
+.venv/bin/python -m pytest -q
+npm --prefix frontend test
+npm --prefix frontend run build
+```
 
-## Backend API
+See [docs/actions.md](docs/actions.md) for workflow reliability and reruns. On the latest checks,
+pytest passes **136** unit/contract tests (`12` integration tests require PostGIS/network) and
+Vitest passes **18** frontend tests across **5** files.
 
-The service returns three ranked routes from `POST /classify`. The
-`GET /nearby` and `GET /history` endpoints expose data coverage and sample
-counts alongside public reports and historical medians. The local OpenAPI
-interface is at [Swagger UI](http://127.0.0.1:8000/docs) when the server runs.
-[API contract and curl examples](docs/api.md) ·
-[Backend measurements](docs/measurements/api-benchmark-2026-12-05.md)
+<details>
+<summary>Name check — why "FixMyBlock Philly"</summary>
 
-## Field-photo collection
+**FixMyBlock Philly** follows the name of the GitHub repository created for this project. The city
+qualifier helps distinguish it from existing projects. The GitHub name scan was run on December 4,
+2026. The frontend package is private.
 
-The optional Stage 5 intake is ready for Philadelphia contributor photos.
-The workflow checks opt-in permission, privacy review, label agreement, and
-scene-disjoint splits. Real field collection remains deferred.
-[Field runbook](docs/field-collection.md) ·
-[Stages 0–5 audit](docs/stage-0-5-audit.md)
+| Candidate | Exact repository name found in GitHub search | Decision |
+| --- | --- | --- |
+| FixMyBlock | Yes, including civic projects | Keep with the Philly qualifier |
+| fixmyblock-philly | None in the search results | Use as the basis for the private frontend package name |
+| PhillyFix | None in the search results | Alternative |
+| BlockReport | Yes, including unrelated software | Alternative |
+| 311Lens | Yes, for NYC 311 analytics | Alternative |
+| PotholeLens | None in the search results | Too narrow for the proposed categories |
+
+</details>
+
+## License
+
+MIT — see [LICENSE](LICENSE).
