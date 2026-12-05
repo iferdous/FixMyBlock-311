@@ -10,7 +10,7 @@ from pipeline.ingest_311 import (
     base_parser,
     cli_settings,
     run_ingest,
-    source_day,
+    source_timestamp,
     start_run,
 )
 from pipeline.store import ingest_connection
@@ -21,11 +21,13 @@ OVERLAP = timedelta(days=29)
 def refresh_plan(last_plan: dict, source: dict) -> dict:
     scope_start = date.fromisoformat(last_plan["scope_start"])
     last_end = date.fromisoformat(last_plan["created_end"])
-    newest_created_day = source_day(source["latest_created"])
-    newest_updated_day = source_day(source["latest_updated"])
-    last_updated_day = source_day(last_plan["source"]["latest_updated"])
+    newest_created = source_timestamp(source["latest_created"])
+    newest_updated = source_timestamp(source["latest_updated"])
+    last_created = source_timestamp(last_plan["source"]["latest_created"])
+    last_updated = source_timestamp(last_plan["source"]["latest_updated"])
+    newest_created_day = newest_created.date()
     created_end = newest_created_day + ONE_DAY
-    if created_end < last_end or newest_updated_day < last_updated_day:
+    if created_end < last_end or newest_created < last_created or newest_updated < last_updated:
         raise ValueError(
             "CARTO's freshness moved backwards. Verify the publisher before refreshing."
         )
@@ -34,8 +36,8 @@ def refresh_plan(last_plan: dict, source: dict) -> dict:
         "created_start": max(scope_start, min(last_end, newest_created_day - OVERLAP)).isoformat(),
         "created_end": created_end.isoformat(),
         # Re-read days around the last successful source watermark and advance it on success.
-        "updated_start": max(scope_start, last_updated_day - OVERLAP).isoformat(),
-        "updated_end": (newest_updated_day + ONE_DAY).isoformat(),
+        "updated_start": max(scope_start, last_updated.date() - OVERLAP).isoformat(),
+        "updated_end": (newest_updated.date() + ONE_DAY).isoformat(),
         "recheck_days": 0,
         "source": source,
     }

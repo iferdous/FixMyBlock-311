@@ -106,6 +106,14 @@ def test_refresh_catches_up_gaps_and_uses_an_update_watermark():
     assert "requested_datetime >= TIMESTAMPTZ '2026-10-01" in where
 
 
+@pytest.mark.parametrize("field", ["latest_created", "latest_updated"])
+def test_refresh_refuses_an_earlier_watermark_even_on_the_same_day(field):
+    previous = backfill_plan(snapshot(), OCTOBER, NOVEMBER, 14)
+    regressed = snapshot(**{field: "2026-11-03T07:45:00Z"})
+    with pytest.raises(ValueError, match="freshness moved backwards"):
+        refresh_plan(previous, regressed)
+
+
 def test_source_retries_rate_limit_and_falls_back_on_truncated_csv(monkeypatch):
     monkeypatch.setattr("pipeline.carto.time.sleep", lambda _: None)
     row = sample_row() | {WINDOW_COUNT: 1}

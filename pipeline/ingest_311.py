@@ -33,15 +33,15 @@ from pipeline.store import (
 ONE_DAY = timedelta(days=1)
 
 
-def source_day(value: str) -> date:
+def source_timestamp(value: str) -> datetime:
     parsed = datetime.fromisoformat(value)
     if parsed.tzinfo is None:
         raise ValueError("CARTO metadata timestamp is missing a timezone.")
-    return parsed.astimezone(CITY_TIMEZONE).date()
+    return parsed.astimezone(CITY_TIMEZONE)
 
 
 def backfill_plan(source: dict, start: date, end: date | None, recheck_days: int) -> dict:
-    source_end = source_day(source["latest_created"]) + ONE_DAY
+    source_end = source_timestamp(source["latest_created"]).date() + ONE_DAY
     end = end or source_end
     if not start < end <= source_end:
         raise ValueError(f"Choose a non-empty backfill range ending no later than {source_end}.")
