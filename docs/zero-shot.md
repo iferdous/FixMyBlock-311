@@ -62,3 +62,9 @@ encrypted for transfer. The first-photo and mean/p95 timings identify the actual
 runner CPU and include image preparation after text embeddings are cached.
 `ml.clip_smoke` can verify the pinned weights and time a synthetic forward pass
 while the image cohort is being reviewed.
+
+On December 4, 2026, an x86-64 Linux runner using two Torch CPU threads verified
+and loaded the checkpoint in 1.98 s. Ten synthetic forward passes and rankings
+averaged 49.60 ms with p95 51.86 ms. These timings describe the model forward path
+and ranking on the hosted CPU. [Smoke receipt](measurements/clip-model-smoke-2026-12-04.json) ·
+[Hosted run](https://github.com/iferdous/FixMyBlock-311/actions/runs/47474501463)
