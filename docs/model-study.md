@@ -75,3 +75,7 @@ with its original manifest and split lock, the pinned checkpoint, and the
 unchanged Stage 4 cohort. Keep those inputs and the new output directory on the
 SSK. Compare the study fingerprint and the git revision with the receipt.
 [December 5 training report](measurements/train-report-2026-12-05.md)
+
+Use the hosted workflow's `validate_only` option to check the review,
+redactions, and split without opening the test for inference.
+[Sealed input instructions](actions.md#dispatch-with-sealed-ssk-inputs)

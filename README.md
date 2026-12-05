@@ -58,6 +58,7 @@ after sourcing the script. On the existing SSK, uv is available at
 
 Ubuntu CI uses the CPU builds of the same pinned Torch and Torchvision releases. The installation
 steps are in the [CI workflow](.github/workflows/ci.yml).
+[Workflow reliability and reruns](docs/actions.md)
 
 ```sh
 .venv/bin/ruff check .

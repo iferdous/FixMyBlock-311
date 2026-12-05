@@ -45,13 +45,13 @@ per distinct scene for the scored baseline.
 The GitHub Actions collector stores its data in temporary runner storage and
 returns an encrypted review archive to the SSK. The review records each
 accepted source asset, licence, reviewed copy hash, and a short observation.
-The workflow loads that review from a temporary Actions secret. It can fetch
-the sources again or rebuild from an encrypted bundle of the exact reviewed
-copies. Any licence or byte mismatch stops the run.
+The workflow takes an encrypted draft release asset containing the approval
+and the exact reviewed copies. Any licence or byte mismatch stops the run
+before model setup. [Sealed input instructions](actions.md#dispatch-with-sealed-ssk-inputs)
 If a reviewer marks an identifying region, the runner masks those pixel
 coordinates before evaluation and hashes the masked image for the final manifest.
 Afterwards, keep the private review and encrypted artifacts on the SSK and
-remove the temporary secret.
+remove the temporary draft release and decryption secret.
 
 ```sh
 python -m scripts.build_stage4_review --catalogue "$CANDIDATE_CSV" \
