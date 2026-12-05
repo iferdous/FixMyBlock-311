@@ -95,10 +95,20 @@ class CartoSource:
         return rows
 
     def snapshot(self) -> dict:
-        return self.query(
+        rows = self.query(
             "SELECT count(*) AS source_row_count, max(requested_datetime) AS latest_created, "
             "max(updated_datetime) AS latest_updated FROM public_cases_fc"
-        )[0]
+        )
+        try:
+            (row,) = rows
+            if type(row["source_row_count"]) is not int or row["source_row_count"] <= 0:
+                raise ValueError("Missing positive source row count")
+            for field in ("latest_created", "latest_updated"):
+                if datetime.fromisoformat(row[field]).utcoffset() is None:
+                    raise ValueError("Missing watermark timezone")
+        except (KeyError, TypeError, ValueError) as error:
+            raise SourceError("CARTO returned unusable source counts or timestamps.") from error
+        return row
 
     def fetch_window(self, window: Window, scope_start: date, scope_end: date) -> list[dict]:
         query = (

@@ -144,6 +144,25 @@ def test_source_confirms_header_only_csv_with_json(monkeypatch, rows):
     assert formats == ["csv", "json"]
 
 
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [],
+        [snapshot(), snapshot()],
+        [snapshot(source_row_count=0)],
+        [snapshot(latest_updated=None)],
+        [snapshot(latest_created="2026-11-03T07:46:45")],
+    ],
+)
+def test_source_rejects_unusable_snapshot_metadata(rows):
+    def response(_request):
+        return httpx.Response(200, json={"rows": rows, "total_rows": len(rows)})
+
+    with httpx.Client(transport=httpx.MockTransport(response)) as client:
+        with pytest.raises(SourceError, match="unusable source counts or timestamps"):
+            CartoSource(client).snapshot()
+
+
 def test_routing_covers_every_audited_top_name_and_keeps_subtypes_distinct():
     routes = read_routes(ROOT / "pipeline" / "routing.csv")
     audit_path = ROOT / "docs" / "measurements" / "carto-source-audit.json"
