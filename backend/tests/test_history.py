@@ -1,6 +1,7 @@
 """Check closure statistics, freshness, and radius searches against PostGIS."""
 
 import math
+import os
 from datetime import UTC, datetime, timedelta
 
 import psycopg
@@ -97,7 +98,7 @@ def test_history_rejects_partial_refresh_and_stale_snapshot(postgis_conn, histor
     db = postgis_conn
     cached = history.citywide_median(db, "pothole")
 
-    with psycopg.connect(db.info.dsn, autocommit=True) as writer:
+    with psycopg.connect(os.environ["TEST_DATABASE_URL"], autocommit=True) as writer:
         writer.execute("SELECT pg_advisory_lock(%s)", (INGEST_LOCK,))
         with pytest.raises(HistoryUnavailable, match="in progress"):
             history.median_table(db)
@@ -109,7 +110,10 @@ def test_history_rejects_partial_refresh_and_stale_snapshot(postgis_conn, histor
         history.nearby_reports(db, *CITY_HALL, "pothole", reference_at=NOW)
     assert history.citywide_median(db, "pothole") == cached
 
-    db.execute("UPDATE ingest_runs SET finished_at = now() WHERE finished_at IS NULL")
+    db.execute(
+        "UPDATE ingest_runs SET finished_at = %s WHERE finished_at IS NULL",
+        (NOW + timedelta(seconds=1),),
+    )
     with pytest.raises(HistoryUnavailable, match="current 311 snapshot"):
         history.median_wait_time(db, "pothole", "19143")
     current = History(HistorySnapshot.load(db))
