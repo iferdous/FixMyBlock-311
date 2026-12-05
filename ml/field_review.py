@@ -9,7 +9,7 @@ from .datasets import SEED
 from .eval_metrics import accuracy
 from .photo_manifest import csv_records
 
-AGREEMENT_FIELDS = ("photo_id", "filename", "category")
+AGREEMENT_FIELDS = ("photo_id", "filename", "sha256", "category")
 PRIVACY_FIELDS = ("photo_id", "filename", "sha256", "visual_check")
 AGREEMENT_N = 30
 PRIVACY_N = 10
@@ -58,12 +58,16 @@ def check_review(path: Path, fields: tuple[str, ...], sample: list[dict]) -> dic
     return rows
 
 
-def agreement_result(path: Path, sample: list[dict]) -> dict:
+def agreement_result(path: Path, sample: list[dict], digests: dict[str, str]) -> dict:
     replies = check_review(path, AGREEMENT_FIELDS, sample)
     matches, actual = Counter(), Counter()
     for row in sample:
         reference = row["category"]
-        response = replies[row["photo_id"]]["category"]
+        photo_id = row["photo_id"]
+        reply = replies[photo_id]
+        if reply["sha256"] != digests[photo_id]:
+            raise ValueError("The agreement response refers to a different clean copy.")
+        response = reply["category"]
         if response not in {*PHOTO_CATEGORIES, "ambiguous"}:
             raise ValueError("Every independent answer needs a category ID or ambiguous.")
         actual[reference] += 1
