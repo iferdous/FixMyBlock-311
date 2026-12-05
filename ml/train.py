@@ -4,6 +4,7 @@ from collections import Counter
 
 import torch
 from torch.nn import functional as F
+from torchvision import transforms as T
 
 from .datasets import SEED
 
@@ -11,6 +12,19 @@ MIN_VAL_GAIN = 0.05
 MIN_TEST_GAIN = 0.10
 MIN_TEST_TOP3 = 0.85
 MAX_PUBLIC_TOP1_DROP = 0.05
+
+
+def training_augmentation(size: tuple[int, int]):
+    """Return pixel-space transforms; the CLIP preprocessor follows them."""
+    return T.Compose(
+        [
+            T.RandomResizedCrop(size, scale=(0.8, 1.0), ratio=(0.9, 1.1)),
+            T.RandomHorizontalFlip(),
+            T.ColorJitter(brightness=0.2, contrast=0.2, saturation=0.2),
+            T.RandomApply([T.GaussianBlur(3, sigma=(0.1, 1.0))], p=0.1),
+            T.RandomRotation(10, interpolation=T.InterpolationMode.BILINEAR),
+        ]
+    )
 
 
 def probe_logits(features, weights):
@@ -37,7 +51,7 @@ def fit_probe(
 
 
 def clip_logits(features, projection, text, scale):
-    return scale * F.normalize(features @ projection, dim=-1) @ text.T
+    return (F.normalize(features @ projection, dim=-1) @ text.T) * scale
 
 
 def accuracy_hits(logits: torch.Tensor, labels: torch.Tensor) -> int:
@@ -52,20 +66,20 @@ def fit_projection(train, val, original, text, scale, *, epochs=20, batch_size=3
     visuals, labels = train
     val_visuals, val_labels = val
     amounts = Counter(labels.tolist())
-    # Sample by class without consuming held-out labels. Features stay photometrically fixed.
-    weights = torch.tensor([1 / amounts[index] for index in labels.tolist()])
+    # Class weighting balances the training data without repeating identical cached features.
+    weights = torch.tensor([len(labels) / (len(amounts) * amounts[i]) for i in sorted(amounts)])
     best_hits = -1
     best = original
     best_epoch = 0
     log = []
     for epoch in range(1, epochs + 1):
-        batches = torch.multinomial(weights, len(labels), replacement=True, generator=rng)
+        batches = torch.randperm(len(labels), generator=rng)
         loss_sum = 0.0
         for batch in batches.split(batch_size):
             optimizer.zero_grad()
             logits = clip_logits(visuals[batch], projection, text, scale)
             penalty = 0.1 * (projection - original).square().sum()
-            loss = F.cross_entropy(logits, labels[batch]) + penalty
+            loss = F.cross_entropy(logits, labels[batch], weight=weights) + penalty
             loss.backward()
             optimizer.step()
             loss_sum += float(loss.detach()) * len(batch)
