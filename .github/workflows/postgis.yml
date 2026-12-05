@@ -6,6 +6,11 @@ on:
     paths:
       - "pipeline/**"
       - "backend/tests/test_pipeline*.py"
+      - "backend/tests/test_history.py"
+      - "backend/tests/conftest.py"
+      - "backend/app/history.py"
+      - "backend/app/routing.py"
+      - "scripts/build_median_table.py"
       - "requirements*.txt"
       - "pyproject.toml"
       - ".github/workflows/postgis.yml"
@@ -13,6 +18,11 @@ on:
     paths:
       - "pipeline/**"
       - "backend/tests/test_pipeline*.py"
+      - "backend/tests/test_history.py"
+      - "backend/tests/conftest.py"
+      - "backend/app/history.py"
+      - "backend/app/routing.py"
+      - "scripts/build_median_table.py"
       - "requirements*.txt"
       - "pyproject.toml"
       - ".github/workflows/postgis.yml"
@@ -57,8 +67,10 @@ jobs:
           awk '/^(httpx|psycopg|psycopg-binary|python-dotenv|pytest)==/' \
             requirements.txt requirements-dev.txt > "$RUNNER_TEMP/pipeline-requirements.txt"
           python -m pip install -c requirements.txt -r "$RUNNER_TEMP/pipeline-requirements.txt"
-      - name: Test PostGIS ingest, retries, and routing
-        run: python -m pytest -q -m integration backend/tests/test_pipeline_postgis.py
+      - name: Test PostGIS ingest and history queries
+        run: |
+          python -m pytest -q -m integration \
+            backend/tests/test_pipeline_postgis.py backend/tests/test_history.py
       - name: Benchmark one month, repeat it, and run the incremental refresh
         if: github.event_name == 'workflow_dispatch' && inputs.benchmark
         run: |

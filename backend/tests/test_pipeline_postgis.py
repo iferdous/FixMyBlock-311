@@ -1,21 +1,14 @@
 """Exercise the real PostGIS schema and window transactions on an isolated test database."""
 
 import json
-import os
 from datetime import date
-from pathlib import Path
-from uuid import uuid4
 
-import psycopg
 import pytest
-from psycopg import sql
-from psycopg.rows import dict_row
 
 from pipeline.ingest_311 import backfill_plan, run_ingest, start_run
 from pipeline.seed_routing import seed_routes
 
 pytestmark = pytest.mark.integration
-ROOT = Path(__file__).resolve().parents[2]
 START = date(2026, 10, 1)
 END = date(2026, 10, 3)
 SOURCE = {
@@ -39,23 +32,6 @@ class FixtureSource:
         return self.rows.get(window.day, [])
 
 
-@pytest.fixture
-def conn():
-    dsn = os.environ.get("TEST_DATABASE_URL")
-    if not dsn:
-        pytest.skip("Set TEST_DATABASE_URL to run the PostGIS integration tests.")
-    with psycopg.connect(dsn, autocommit=True, row_factory=dict_row) as connection:
-        assert connection.info.dbname.endswith("_test")
-        schema = sql.Identifier("fmb_" + uuid4().hex)
-        connection.execute(sql.SQL("CREATE SCHEMA {}").format(schema))
-        connection.execute(sql.SQL("SET search_path TO {}, public").format(schema))
-        try:
-            connection.execute((ROOT / "pipeline" / "schema.sql").read_text(), prepare=False)
-            yield connection
-        finally:
-            connection.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(schema))
-
-
 def sample_row(request_id=100, **updates):
     return {
         "service_request_id": request_id,
@@ -76,7 +52,8 @@ def ingest(conn, source, destination):
     return json.loads(run_ingest(conn, source, run_id, "backfill", destination).read_text())
 
 
-def test_load_filter_spatial_point_and_idempotence(conn, tmp_path):
+def test_load_filter_spatial_point_and_idempotence(postgis_conn, tmp_path):
+    conn = postgis_conn
     source = FixtureSource(
         {
             START: [
@@ -125,7 +102,8 @@ def test_load_filter_spatial_point_and_idempotence(conn, tmp_path):
     }
 
 
-def test_resumed_run_and_stale_source_protection(conn, tmp_path):
+def test_resumed_run_and_stale_source_protection(postgis_conn, tmp_path):
+    conn = postgis_conn
     source = FixtureSource({START: [sample_row()]}, fail_day=date(2026, 10, 2))
     run_id = start_run(conn, "backfill", source, backfill_plan(SOURCE, START, END, 0))
     with pytest.raises(OSError, match="Synthetic interruption"):
@@ -148,7 +126,8 @@ def test_resumed_run_and_stale_source_protection(conn, tmp_path):
     assert conn.execute("SELECT status FROM service_requests").fetchone()["status"] == "Closed"
 
 
-def test_provisional_routing_seeds_transactionally(conn):
+def test_provisional_routing_seeds_transactionally(postgis_conn):
+    conn = postgis_conn
     seed_routes(conn)
     seed_routes(conn)
     result = conn.execute(
