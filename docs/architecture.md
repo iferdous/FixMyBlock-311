@@ -40,3 +40,18 @@ scene-disjoint supervised splits, a held-out public baseline, and the private te
 Stage 4 measures the frozen [zero-shot baseline](zero-shot.md) on held-out public
 photos. Stage 5 prepares the [private field intake](field-collection.md) for optional
 contributions. The field and public cohorts use separate storage and receipts.
+
+Stage 8 builds the mobile-first React frontend (`frontend/src/`) on top of the Stage 7 API:
+
+- **Map library (MapLibre GL JS):** Picked `maplibre-gl` over Leaflet because it renders
+  vector tiles over WebGL2 with dynamic browser styling for same-category vs. related and
+  open vs. closed markers, using free hosted OpenFreeMap vector tiles
+  (`https://tiles.openfreemap.org/styles/positron`, attributed to OpenFreeMap, OpenMapTiles,
+  and OpenStreetMap contributors). Leaflet remains the documented fallback for devices
+  without WebGL. All map-library imports stay isolated inside `frontend/src/map.tsx`, and
+  no ZIP polygon boundary is drawn without an official boundary dataset.
+- **Styling (plain CSS tokens):** Picked plain CSS with variables in `frontend/src/style.css`
+  over Tailwind CSS to avoid extra build-time tooling and keep the design tokens explicit.
+- **Demo-first landing flow:** Displays six privacy-cleared, EXIF-stripped demo photos first
+  alongside upload and mobile camera inputs, falling back to `frontend/src/demo-data.json`
+  with an explicit status badge whenever the live API is unavailable.
