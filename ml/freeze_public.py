@@ -10,24 +10,18 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import httpx
-from PIL import Image, ImageDraw
+from PIL import Image
 
 from .categories import PHOTO_CATEGORIES
 from .commons_photos import AGENT, Commons, _write_csv, candidate
+from .photo_privacy import mask_regions
 from .public_manifest import PHOTO_ID, PUBLIC_FIELDS, read_public_manifest, verify_images
 
 
 def redact_copy(path: Path, boxes: list[list[int]]) -> str:
     with Image.open(path) as source:
         photo = source.convert("RGB")
-    drawing = ImageDraw.Draw(photo)
-    for box in boxes:
-        if len(box) != 4 or any(type(value) is not int for value in box):
-            raise ValueError("Use reviewed integer pixel coordinates for a redaction.")
-        left, top, right, bottom = box
-        if not (0 <= left < right < photo.width and 0 <= top < bottom < photo.height):
-            raise ValueError("A reviewed redaction is outside the source copy.")
-        drawing.rectangle(box, fill="black")
+    mask_regions(photo, boxes)
     photo.save(path, format="JPEG", quality=92)
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
