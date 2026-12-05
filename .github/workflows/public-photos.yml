@@ -15,6 +15,14 @@ on:
         description: Skip this many ranked candidates per category
         type: number
         default: 0
+      categories:
+        description: Comma-separated category IDs
+        type: string
+        default: pothole,abandoned_vehicle,graffiti,illegal_dumping,streetlight,sidewalk,unsupported
+      batch:
+        description: Candidate batch number for assigning unique private IDs
+        type: number
+        default: 0
 
 permissions:
   contents: read
@@ -47,13 +55,16 @@ jobs:
           RECIPIENT: ${{ inputs.recipient }}
           LIMIT: ${{ inputs.limit }}
           OFFSET: ${{ inputs.offset }}
+          CATEGORIES: ${{ inputs.categories }}
+          BATCH: ${{ inputs.batch }}
         run: |
           umask 077
           private="$RUNNER_TEMP/photo-candidates"
           transfer="$RUNNER_TEMP/photo-candidates-transfer"
           mkdir "$transfer"
           printf '%s' 'recipient check' | age --encrypt --recipient "$RECIPIENT" > /dev/null
-          python -m ml.commons_photos --output "$private" --limit "$LIMIT" --offset "$OFFSET"
+          python -m ml.commons_photos --output "$private" --limit "$LIMIT" --offset "$OFFSET" \
+            --categories "$CATEGORIES" --batch "$BATCH"
           tar -C "$private" -cf - . | age --encrypt --recipient "$RECIPIENT" \
             -o "$transfer/photo-candidates.tar.age"
           cd "$transfer"

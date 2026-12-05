@@ -25,13 +25,19 @@ LICENCES = {path.rstrip("/"): key for key, path in LICENCE_PATHS.items()}
 DISCOVERY = {
     "pothole": ("Potholes",),
     "abandoned_vehicle": ("Abandoned automobiles", "Abandoned vehicles"),
-    "graffiti": ("Graffiti in Philadelphia", "Graffiti on utility boxes", "Tags (graffiti)"),
+    "graffiti": (
+        "Graffiti in Philadelphia",
+        "Graffiti on street furniture",
+        "Tagging",
+        "Graffiti on walls",
+    ),
     "illegal_dumping": ("Illegal dumping", "Fly-tipping in the United Kingdom"),
     "streetlight": ("Damaged street lights", "Damaged street lights in Czechia"),
     "sidewalk": (
         "Damaged sidewalks",
         "Damaged sidewalks in the United States",
         "Damaged sidewalks in Brazil",
+        "Plant roots damage in pavements",
     ),
     "unsupported": ("Cars parked on streets", "Street lights in Philadelphia"),
 }
@@ -195,17 +201,19 @@ def _write_csv(path: Path, rows: list[dict], fields: tuple[str, ...]) -> None:
         writer.writerows(rows)
 
 
-def collect(source: Commons, output: Path, limit: int, offset: int = 0) -> dict:
+def collect(
+    source: Commons, output: Path, limit: int, offset: int, categories: set[str], batch: int
+) -> dict:
     images = output / "images"
     images.mkdir(parents=True)
     all_rows = []
     hashes = set()
     chosen = set()
     counts = {}
-    for index, (category, categories) in enumerate(DISCOVERY.items(), 1):
-        ids = list(
-            dict.fromkeys(page_id for name in categories for page_id in source.category(name))
-        )
+    for index, (category, sources) in enumerate(DISCOVERY.items(), 1):
+        if category not in categories:
+            continue
+        ids = list(dict.fromkeys(page_id for name in sources for page_id in source.category(name)))
         choices = sorted(
             filter(None, (candidate(page, category) for page in source.metadata(ids))),
             key=_priority,
@@ -218,7 +226,7 @@ def collect(source: Commons, output: Path, limit: int, offset: int = 0) -> dict:
             asset_id = found["source_asset_id"]
             if asset_id in chosen or authors[found["source_author"]] >= 4:
                 continue
-            photo_id = f"PUB-{index * 1000 + offset + len(selected) + 1}"
+            photo_id = f"PUB-{batch * 10000 + index * 1000 + offset + len(selected) + 1}"
             filename = f"{photo_id}.jpg"
             destination = images / filename
             try:
@@ -245,6 +253,7 @@ def collect(source: Commons, output: Path, limit: int, offset: int = 0) -> dict:
             )
         _sheet(selected, output, category)
         counts[category] = len(selected)
+        print(f"{category}: {len(selected)} candidates", flush=True)
         all_rows.extend(selected)
     _write_csv(output / "candidates.csv", all_rows, PUBLIC_FIELDS)
     _write_csv(
@@ -260,12 +269,17 @@ def main() -> None:
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--limit", type=int, choices=range(1, 41), default=24, metavar="1–40")
     parser.add_argument("--offset", type=int, choices=range(100), default=0, metavar="0–99")
+    parser.add_argument("--categories", default=",".join(DISCOVERY), help="Comma-separated IDs")
+    parser.add_argument("--batch", type=int, choices=range(10), default=0, metavar="0–9")
     args = parser.parse_args()
+    categories = set(args.categories.split(","))
+    if categories - DISCOVERY.keys():
+        parser.error("Use known photo category IDs.")
     transport = httpx.HTTPTransport(retries=2)
     with httpx.Client(headers={"User-Agent": AGENT}, timeout=35, transport=transport) as client:
-        counts = collect(Commons(client), args.output, args.limit, args.offset)
-    for category, count in counts.items():
-        print(f"{category}: {count} candidates")
+        counts = collect(
+            Commons(client), args.output, args.limit, args.offset, categories, args.batch
+        )
     if not sum(counts.values()):
         parser.exit(1, "No images were available for review.\n")
 
