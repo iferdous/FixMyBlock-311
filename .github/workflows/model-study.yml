@@ -1,0 +1,99 @@
+name: Stage 6 model study
+
+on:
+  workflow_dispatch:
+    inputs:
+      recipient:
+        description: Public age recipient for private SSK artifacts
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stage-6-model-study
+  cancel-in-progress: false
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Install pinned CPU inference dependencies
+        run: |
+          python -m pip install --no-deps -c requirements.txt \
+            --index-url https://download.pytorch.org/whl/cpu torch torchvision
+          python -m pip install -r requirements.txt
+          python -m pip check
+      - name: Verify the checkpoint and encrypted transport tool
+        run: |
+          archive="$RUNNER_TEMP/age.tar.gz"
+          curl --fail --silent --show-error --location \
+            https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz \
+            --output "$archive"
+          printf '%s  %s\n' '63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd' "$archive" \
+            | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          printf '%s\n' "$RUNNER_TEMP/age" >> "$GITHUB_PATH"
+          checkpoint="$RUNNER_TEMP/clip.safetensors"
+          curl --fail --silent --show-error --location --retry 2 \
+            https://huggingface.co/laion/CLIP-ViT-B-32-laion2B-s34B-b79K/resolve/1a25a446712ba5ee05982a381eed697ef9b435cf/open_clip_model.safetensors \
+            --output "$checkpoint"
+          printf '%s  %s\n' 'ac4f8c4b88af6d963118cbf40ad93176d092abbedfcb752601ae1866352656e6' "$checkpoint" \
+            | sha256sum --check
+      - name: Verify and score the reviewed study on the hosted CPU
+        env:
+          COPIES_URL: ${{ secrets.FIXMYBLOCK_STAGE6_COPIES_URL }}
+          COPIES_KEY: ${{ secrets.FIXMYBLOCK_STAGE6_COPIES_KEY }}
+          RECIPIENT: ${{ inputs.recipient }}
+        run: |
+          set -o pipefail
+          umask 077
+          test -n "$COPIES_URL"
+          test -n "$COPIES_KEY"
+          printf '%s' 'recipient check' | age -r "$RECIPIENT" > /dev/null
+          input="$RUNNER_TEMP/stage6-input"
+          archive="$RUNNER_TEMP/stage6-inbound.tar.age"
+          key="$RUNNER_TEMP/stage6-inbound.agekey"
+          mkdir "$input"
+          printf '%s\n' "$COPIES_KEY" > "$key"
+          curl --fail --silent --location "$COPIES_URL" --output "$archive"
+          age -d -i "$key" "$archive" | tar -xf - -C "$input"
+
+          study="$RUNNER_TEMP/stage6-study"
+          results="$RUNNER_TEMP/stage6-results"
+          predictions="$RUNNER_TEMP/stage6-predictions"
+          transfer="$RUNNER_TEMP/stage6-transfer"
+          python -m ml.freeze_public --study --review "$input/review.json" \
+            --copies "$input/copies" --output "$study"
+          quality=()
+          if test -f "$input/quality-review.json"; then
+            quality=(--quality-review "$input/quality-review.json")
+          fi
+          python -m ml.stage6 --study "$study" --baseline "$input/baseline" \
+            --baseline-receipt docs/measurements/eval-zero-shot-2026-12-04.json \
+            --checkpoint "$RUNNER_TEMP/clip.safetensors" --output "$results" \
+            --private-output "$predictions" "${quality[@]}"
+          mkdir "$transfer"
+          tar -C "$RUNNER_TEMP" -cf - stage6-study stage6-predictions \
+            | age -r "$RECIPIENT" -o "$transfer/stage6-private.tar.age"
+          cd "$transfer"
+          sha256sum stage6-private.tar.age > stage6-private.tar.age.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stage6-measurements
+          path: ${{ runner.temp }}/stage6-results/
+          if-no-files-found: error
+          retention-days: 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stage6-private
+          path: ${{ runner.temp }}/stage6-transfer/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
