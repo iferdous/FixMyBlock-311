@@ -16,7 +16,16 @@ permissions:
   contents: read
 
 jobs:
+  sealed-inputs:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/sealed-inputs.yml
+    with:
+      primary_asset: ${{ inputs.demo_asset }}
+      secondary_asset: ${{ inputs.history_asset }}
+
   benchmark:
+    needs: sealed-inputs
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     strategy:
@@ -50,18 +59,15 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Fetch the encrypted benchmark inputs
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DEMO_ASSET: ${{ inputs.demo_asset }}
-          HISTORY_ASSET: ${{ inputs.history_asset }}
-          LOAD_HISTORY: ${{ matrix.postgis }}
-        run: |
-          sh scripts/fetch_encrypted_release_asset.sh "$DEMO_ASSET" "$RUNNER_TEMP/photo.age"
-          if [ "$LOAD_HISTORY" = true ]; then
-            sh scripts/fetch_encrypted_release_asset.sh "$HISTORY_ASSET" "$RUNNER_TEMP/history.tar.age"
-          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sealed-input-primary
+          path: ${{ runner.temp }}/sealed-demo
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: matrix.postgis
+        with:
+          name: sealed-input-secondary
+          path: ${{ runner.temp }}/sealed-history
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
@@ -91,7 +97,7 @@ jobs:
           tar -xf "$RUNNER_TEMP/age.tar.gz" -C "$RUNNER_TEMP"
           printf '%s\n' "$TRANSFER_KEY" > "$RUNNER_TEMP/stage7-transfer.agekey"
           "$RUNNER_TEMP/age/age" -d -i "$RUNNER_TEMP/stage7-transfer.agekey" \
-            -o "$RUNNER_TEMP/demo.jpg" "$RUNNER_TEMP/photo.age"
+            -o "$RUNNER_TEMP/demo.jpg" "$RUNNER_TEMP/sealed-demo/input.age"
 
           checkpoint="$RUNNER_TEMP/clip.safetensors"
           curl --fail --silent --show-error --location --retry 2 \
@@ -109,7 +115,7 @@ jobs:
         run: |
           umask 077
           "$RUNNER_TEMP/age/age" -d -i "$RUNNER_TEMP/stage7-transfer.agekey" \
-            -o "$RUNNER_TEMP/history.tar" "$RUNNER_TEMP/history.tar.age"
+            -o "$RUNNER_TEMP/history.tar" "$RUNNER_TEMP/sealed-history/input.age"
           # The image preloads extensions into POSTGRES_DB. Restore into an empty database.
           docker exec "$POSTGRES_CONTAINER" createdb -U api_runner --template=template0 fixmyblock_api
           tar -xOf "$RUNNER_TEMP/history.tar" ./history.dump | docker exec -i "$POSTGRES_CONTAINER" \

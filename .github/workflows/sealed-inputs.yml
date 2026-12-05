@@ -1,0 +1,55 @@
+name: Fetch sealed inputs
+
+on:
+  workflow_call:
+    inputs:
+      primary_asset:
+        description: Encrypted draft release asset ID
+        type: string
+        required: true
+      secondary_asset:
+        description: Optional second encrypted draft release asset ID
+        type: string
+        default: ""
+
+jobs:
+  fetch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # GitHub requires push-level access for draft release assets. This job only reads ciphertext.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/fetch_encrypted_release_asset.sh
+          sparse-checkout-cone-mode: false
+      - name: Fetch the encrypted assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRIMARY_ASSET: ${{ inputs.primary_asset }}
+          SECONDARY_ASSET: ${{ inputs.secondary_asset }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/sealed-primary" "$RUNNER_TEMP/sealed-secondary"
+          sh scripts/fetch_encrypted_release_asset.sh "$PRIMARY_ASSET" \
+            "$RUNNER_TEMP/sealed-primary/input.age"
+          if [ -n "$SECONDARY_ASSET" ]; then
+            sh scripts/fetch_encrypted_release_asset.sh "$SECONDARY_ASSET" \
+              "$RUNNER_TEMP/sealed-secondary/input.age"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sealed-input-primary
+          path: ${{ runner.temp }}/sealed-primary/input.age
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.secondary_asset != ''
+        with:
+          name: sealed-input-secondary
+          path: ${{ runner.temp }}/sealed-secondary/input.age
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
