@@ -45,8 +45,9 @@ per distinct scene for the scored baseline.
 The GitHub Actions collector stores its data in temporary runner storage and
 returns an encrypted review archive to the SSK. The review records each
 accepted source asset, licence, reviewed copy hash, and a short observation.
-The workflow loads that review from a temporary Actions secret and recreates
-only the admitted copies. Any licence or byte mismatch stops the run.
+The workflow loads that review from a temporary Actions secret. It can fetch
+the sources again or rebuild from an encrypted bundle of the exact reviewed
+copies. Any licence or byte mismatch stops the run.
 If a reviewer marks an identifying region, the runner masks those pixel
 coordinates before evaluation and hashes the masked image for the final manifest.
 Afterwards, keep the private review and encrypted artifacts on the SSK and
@@ -55,7 +56,8 @@ remove the temporary secret.
 ```sh
 python -m scripts.build_stage4_review --catalogue "$CANDIDATE_CSV" \
   --decisions "$VISUAL_DECISIONS_TSV" --output "$APPROVED_REVIEW"
-python -m ml.freeze_public --review "$APPROVED_REVIEW" --output "$FROZEN_DATASET"
+python -m ml.freeze_public --review "$APPROVED_REVIEW" --copies "$REVIEWED_COPIES" \
+  --output "$FROZEN_DATASET"
 python -m ml.evaluate --manifest "$FROZEN_DATASET/public_eval.csv" \
   --images "$FROZEN_DATASET/images" --prompts v1 --model ViT-B-32 \
   --checkpoint "$CHECKPOINT" --output "$AGGREGATES" --private-output "$PREDICTIONS"
