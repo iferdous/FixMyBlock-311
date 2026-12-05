@@ -28,3 +28,7 @@ taxonomy belongs to the 311 data and official guidance. The photo model supplies
 Stage 1 records the source schema and adds the history ingest, route map, and update-aware
 refresh. Its [ingest runbook](311-ingest.md) explains the service filter, audit receipts, and
 freshness fields used by later stages.
+
+Stage 2 adds the closure-time cohorts and indexed nearby-report queries. The
+[history runbook](311-history.md) defines the date windows, sample thresholds,
+cache refresh, and encrypted snapshot workflow.
