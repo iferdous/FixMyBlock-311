@@ -152,18 +152,24 @@ def _qualifying_flags(train_predictions: list[dict], trained_rows: list[dict]) -
     return flags
 
 
-def _reviewed(flags: list[dict], quality_review: Path | None) -> bool:
+def _reviewed(flags: list[dict], quality_review: Path | None, fingerprint: str) -> bool:
     if not flags:
         return True
     if quality_review is None:
         return False
-    confirmed = json.loads(quality_review.read_text())
-    return confirmed.keys() == {row["photo_id"] for row in flags} and all(
-        isinstance(reason, str) and len(reason.strip()) > 8 for reason in confirmed.values()
+    review = json.loads(quality_review.read_text())
+    confirmed = review.get("confirmed", {})
+    return (
+        review.get("study_sha256") == fingerprint
+        and isinstance(confirmed, dict)
+        and confirmed.keys() == {row["photo_id"] for row in flags}
+        and all(
+            isinstance(reason, str) and len(reason.strip()) > 8 for reason in confirmed.values()
+        )
     )
 
 
-def choose_challenger(model, roles, train, validation, val_metrics, images, may_fit):
+def choose_challenger(model, roles, train, validation, val_metrics, images, output, may_fit):
     method, weights = "zero_shot", None
     ladder = []
     if not may_fit:
@@ -175,10 +181,13 @@ def choose_challenger(model, roles, train, validation, val_metrics, images, may_
     start = perf_counter()
     probe = fit_probe(F.normalize(train @ model.projection, dim=-1), fit_y, len(CATEGORIES))
     metrics = results(predictions(roles["val"], model.logits(validation, "linear_probe", probe)))
+    probe_path = output / "linear_probe.safetensors"
+    save_file(probe, probe_path)
     ladder.append(
         {
             "method": "linear_probe",
             "c": 1.0,
+            "weights_sha256": _sha256(probe_path),
             "wall_seconds": round(perf_counter() - start, 3),
             "validation": metrics,
         }
@@ -196,9 +205,12 @@ def choose_challenger(model, roles, train, validation, val_metrics, images, may_
         model.scale,
     )
     metrics = results(predictions(roles["val"], model.logits(validation, "projection", projection)))
+    projection_path = output / "projection.safetensors"
+    save_file(projection, projection_path)
     ladder.append(
         {
             "method": "projection",
+            "weights_sha256": _sha256(projection_path),
             "lr": 0.0001,
             "weight_decay": 0.01,
             "distance_penalty": 0.1,
@@ -254,22 +266,20 @@ def run(args) -> None:
         min(amounts["train"][key] for key in CATEGORIES) >= MIN_TRAIN_PER_CATEGORY
         and min(amounts["val"][key] for key in CATEGORIES) >= 2
     )
-    if enough and not _reviewed(flags, args.quality_review):
+    if enough and not _reviewed(flags, args.quality_review, fingerprint):
         _write_json(
             args.output / "training-review-required.json",
             {"flagged": len(flags), "study_sha256": fingerprint},
         )
         return
     method, weights, ladder = choose_challenger(
-        model, roles, training, validation, val_metrics, images, enough
+        model, roles, training, validation, val_metrics, images, args.private_output, enough
     )
     rule = choose_rule(val_scores)
     _write_json(
         args.private_output / "frozen-selection.json",
         {"method": method, "rule": rule, "study_sha256": fingerprint},
     )
-    if weights is not None:
-        save_file(weights, args.private_output / f"{method}.safetensors")
 
     # The locked test is first encoded after the rung and rejection rule are selected.
     test_rows = roles["test"]
@@ -327,7 +337,9 @@ def run(args) -> None:
         "training_quality": {
             "threshold": QUALITY_FLAG,
             "flagged": len(flags),
-            "confirmed": len(flags) if enough else 0,
+            "kept_after_review": len(flags) if enough else 0,
+            "relabeled": 0,
+            "excluded": 0,
         },
         "validation_zero_shot": val_metrics,
         "validation_ladder": ladder,
