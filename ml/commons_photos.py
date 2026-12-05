@@ -58,7 +58,12 @@ SECONDARY_DISCOVERY = {
         "Abandoned automobiles in the United Kingdom",
         "Abandoned automobiles in France",
     ),
-    "graffiti": ("Graffiti on street furniture", "Graffiti on buildings", "Tagging"),
+    "graffiti": (
+        "Graffiti on street furniture",
+        "Graffiti on buildings",
+        "Tagging",
+        "Graffiti on doors",
+    ),
     "illegal_dumping": ("Fly-tipping in the United Kingdom", "Illegal dumping"),
     "streetlight": ("Damaged street lights", "Damaged street lights in Czechia"),
     "sidewalk": (
@@ -70,10 +75,30 @@ SECONDARY_DISCOVERY = {
 }
 SECONDARY_SEARCH = {
     "abandoned_vehicle": ('"abandoned car" street', '"abandoned vehicle" roadside'),
-    "graffiti": ('graffiti tag "utility box"', "graffiti tag sidewalk"),
+    "graffiti": (
+        'graffiti tag "utility box"',
+        "graffiti tag sidewalk",
+        '"graffiti" vandalised cabinet',
+        '"graffiti" utility vandalism',
+        '"tag" graffiti street sign',
+    ),
     "illegal_dumping": ('"fly tipping" roadside', '"illegal dumping" street waste'),
-    "streetlight": ('"damaged street lamp"', '"broken street light"', '"fallen street light"'),
-    "sidewalk": ('"damaged sidewalk" tree', '"broken sidewalk" curb'),
+    "streetlight": (
+        '"damaged street lamp"',
+        '"broken street light"',
+        '"fallen street light"',
+        '"street light" outage',
+        '"broken lamppost"',
+        '"broken lantern" street',
+    ),
+    "sidewalk": (
+        '"damaged sidewalk" tree',
+        '"broken sidewalk" curb',
+        '"uneven pavement" footpath',
+        '"sidewalk" "tree roots" damage',
+        '"broken paving" footpath',
+        '"raised sidewalk" slab',
+    ),
     "unsupported": ('"parked cars" street', '"street lights" night'),
 }
 
