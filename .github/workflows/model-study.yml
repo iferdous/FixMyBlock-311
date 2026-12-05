@@ -7,6 +7,14 @@ on:
         description: Public age recipient for private SSK artifacts
         type: string
         required: true
+      study_asset:
+        description: Encrypted Stage 6 input release asset ID
+        type: string
+        required: true
+      validate_only:
+        description: Verify rights, redactions, Stage 4 isolation, and the locked split
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -16,7 +24,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  sealed-inputs:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/sealed-inputs.yml
+    with:
+      primary_asset: ${{ inputs.study_asset }}
+
   evaluate:
+    needs: sealed-inputs
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -24,53 +40,78 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
-      - name: Install pinned CPU inference dependencies
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sealed-input-primary
+          path: ${{ runner.temp }}/stage6-sealed
+      - name: Verify the reviewed split before loading the model
+        shell: bash
+        env:
+          COPIES_KEY: ${{ secrets.FIXMYBLOCK_STAGE6_COPIES_KEY }}
         run: |
-          python -m pip install --no-deps -c requirements.txt \
-            --index-url https://download.pytorch.org/whl/cpu torch torchvision
-          python -m pip install -r requirements.txt
-          python -m pip check
-      - name: Verify the checkpoint and encrypted transport tool
-        run: |
+          umask 077
+          : "${COPIES_KEY:?Set the temporary decryption key for the study bundle.}"
+          python -m pip install -c requirements.txt httpx pillow
           archive="$RUNNER_TEMP/age.tar.gz"
-          curl --fail --silent --show-error --location \
+          curl --fail --silent --show-error --location --retry 2 \
             https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz \
             --output "$archive"
           printf '%s  %s\n' '63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd' "$archive" \
             | sha256sum --check
           tar -xzf "$archive" -C "$RUNNER_TEMP"
           printf '%s\n' "$RUNNER_TEMP/age" >> "$GITHUB_PATH"
+          input="$RUNNER_TEMP/stage6-input"
+          study="$RUNNER_TEMP/stage6-study"
+          results="$RUNNER_TEMP/stage6-results"
+          key="$RUNNER_TEMP/stage6-inbound.agekey"
+          mkdir "$input" "$results"
+          printf '%s\n' "$COPIES_KEY" > "$key"
+          "$RUNNER_TEMP/age/age" -d -i "$key" "$RUNNER_TEMP/stage6-sealed/input.age" \
+            | tar -xf - -C "$input"
+          python -m ml.freeze_public --study --review "$input/review.json" \
+            --copies "$input/copies" --output "$study"
+          python - "$study" "$input/baseline" > "$results/stage6-input-validation.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          from ml.model_study import counts_by_role, freeze_study, load_study
+
+          study, baseline = map(Path, sys.argv[1:])
+          receipt = json.loads(Path("docs/measurements/eval-zero-shot-2026-12-04.json").read_text())
+          freeze_study(study, baseline, receipt["manifest_sha256"])
+          roles, fingerprint = load_study(study)
+          print(json.dumps({"study_sha256": fingerprint, "cohort": counts_by_role(roles)}, indent=2))
+          PY
+      - name: Install pinned CPU inference dependencies
+        if: ${{ !inputs.validate_only }}
+        run: |
+          python -m pip install --no-deps -c requirements.txt \
+            --index-url https://download.pytorch.org/whl/cpu torch torchvision
+          python -m pip install -r requirements.txt
+          python -m pip check
+      - name: Verify the pinned checkpoint
+        if: ${{ !inputs.validate_only }}
+        run: |
           checkpoint="$RUNNER_TEMP/clip.safetensors"
           curl --fail --silent --show-error --location --retry 2 \
             https://huggingface.co/laion/CLIP-ViT-B-32-laion2B-s34B-b79K/resolve/1a25a446712ba5ee05982a381eed697ef9b435cf/open_clip_model.safetensors \
             --output "$checkpoint"
           printf '%s  %s\n' 'ac4f8c4b88af6d963118cbf40ad93176d092abbedfcb752601ae1866352656e6' "$checkpoint" \
             | sha256sum --check
-      - name: Verify and score the reviewed study on the hosted CPU
+      - name: Score the verified study on the hosted CPU
+        if: ${{ !inputs.validate_only }}
         env:
-          COPIES_URL: ${{ secrets.FIXMYBLOCK_STAGE6_COPIES_URL }}
-          COPIES_KEY: ${{ secrets.FIXMYBLOCK_STAGE6_COPIES_KEY }}
           RECIPIENT: ${{ inputs.recipient }}
         run: |
           set -o pipefail
           umask 077
-          test -n "$COPIES_URL"
-          test -n "$COPIES_KEY"
           printf '%s' 'recipient check' | age -r "$RECIPIENT" > /dev/null
           input="$RUNNER_TEMP/stage6-input"
-          archive="$RUNNER_TEMP/stage6-inbound.tar.age"
-          key="$RUNNER_TEMP/stage6-inbound.agekey"
-          mkdir "$input"
-          printf '%s\n' "$COPIES_KEY" > "$key"
-          curl --fail --silent --location "$COPIES_URL" --output "$archive"
-          age -d -i "$key" "$archive" | tar -xf - -C "$input"
 
           study="$RUNNER_TEMP/stage6-study"
           results="$RUNNER_TEMP/stage6-results"
           predictions="$RUNNER_TEMP/stage6-predictions"
           transfer="$RUNNER_TEMP/stage6-transfer"
-          python -m ml.freeze_public --study --review "$input/review.json" \
-            --copies "$input/copies" --output "$study"
           quality=()
           if test -f "$input/quality-review.json"; then
             quality=(--quality-review "$input/quality-review.json")
@@ -91,6 +132,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !inputs.validate_only }}
         with:
           name: stage6-private
           path: ${{ runner.temp }}/stage6-transfer/
