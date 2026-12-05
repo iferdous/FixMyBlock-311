@@ -68,5 +68,24 @@ file is verified.
    before looking at the model predictions. Use the [label guide](LABELLING.md) and
    the [privacy checklist](../docs/privacy.md) for every retained photo.
 
+## Validate the reviewed set
+
+Use `wikimedia_commons`, `open_images_v7`, or `coco` for `source_collection`.
+Use `unsupported` for accepted challenge controls and `scene-001` style IDs for
+related views. Record `cleared` or `redacted` after privacy review. Use the exact
+Creative Commons identifier and canonical HTTPS URL, such as `CC-BY-4.0` and its
+licence URL. Follow the individual source's terms and keep evidence in the private
+manifest.
+
+```sh
+python -m ml.public_manifest "$PUBLIC_MANIFEST" --images "$REVIEWED_IMAGE_DIRECTORY"
+```
+
+The command checks accepted provenance, duplicate files and assets, scene overlap,
+and hashes of the reviewed image copies. It prints counts by status, pool, and
+baseline category. It accepts a working manifest with candidates and exclusions.
+Review the counts against the collection targets before freezing the Stage 4 set.
+Manual review establishes rights, visual evidence, and privacy decisions.
+
 Downloads, image processing, and model runs take place in later stages. Use approved
 off-Mac compute for actual data preparation and store project datasets on the SSK.
