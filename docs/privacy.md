@@ -21,6 +21,15 @@ privacy review for 66 admitted files. The hosted run used metadata-free
 derivatives and masked identifying regions in four files. Its encrypted
 artifacts and the final manifest matched their hashes on the SSK. [Stage 4 results](measurements/eval-zero-shot-2026-12-04.md)
 
+## API upload checks
+
+Stage 7 bounds the multipart body and holds the raw upload in memory. Tests
+verified that EXIF orientation survives as pixels, GPS EXIF and PNG text are
+removed, and files larger than the multipart library's usual spool threshold
+stay in memory. Classification logs include a random request ID, ranked
+scores, model version, and timing. The local API launcher omits request URLs
+and client addresses from access logs. [API contract](api.md)
+
 ## Field, demo, and pilot checklist
 
 Keep the open items for the specific contributed and public-facing copies

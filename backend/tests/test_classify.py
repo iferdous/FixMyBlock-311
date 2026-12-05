@@ -8,6 +8,7 @@ from uuid import UUID
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
+from PIL.PngImagePlugin import PngInfo
 from starlette import formparsers
 
 from app.classify import MODEL_VERSION, Classifier, evaluation_note
@@ -88,6 +89,18 @@ def test_jpeg_orientation_is_applied_and_gps_and_metadata_are_removed(photo_clie
     monkeypatch.setattr(formparsers.SpooledTemporaryFile, "rollover", unexpected_disk_write)
     assert upload(client, raw).status_code == 200
     assert calls[0][:3] == ((410, 1024), {}, {})
+
+
+def test_png_is_supported_and_its_text_metadata_is_removed(photo_client):
+    client, calls, _ = photo_client
+    raw = BytesIO()
+    metadata = PngInfo()
+    metadata.add_text("Comment", "private details")
+    Image.new("RGBA", (64, 32)).save(raw, "PNG", pnginfo=metadata)
+    response = upload(client, raw.getvalue(), content_type="image/png")
+    assert response.status_code == 200
+    assert calls[0][:3] == ((64, 32), {}, {})
+    assert "private details" not in response.text
 
 
 @pytest.mark.parametrize(
