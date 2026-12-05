@@ -1,1 +1,113 @@
-"""Public API request and response schemas planned for Stage 7."""
+"""Typed API contracts for resident suggestions and public historical context."""
+
+from datetime import datetime
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, Field
+
+Count = Annotated[int, Field(ge=0)]
+Days = Annotated[float, Field(ge=0)]
+ZipCode = Annotated[str, Field(pattern=r"^[0-9]{5}$")]
+
+
+class ErrorResponse(BaseModel):
+    detail: str
+    code: str
+
+
+class HealthResponse(BaseModel):
+    status: Literal["ok", "degraded"]
+    model: str
+    model_version: str
+    db: Literal["ok", "unavailable"]
+    model_ready: bool
+
+
+class Prediction(BaseModel):
+    category: str
+    service_name: str
+    agency: str
+    match_score: float = Field(
+        ge=0, le=1, description="Relative match score across supported labels."
+    )
+    rank: int = Field(ge=1, le=3)
+
+
+class ClassifyResponse(BaseModel):
+    predictions: list[Prediction] = Field(min_length=3, max_length=3)
+    top_category: str
+    service_name: str
+    agency: str
+    what_happens_next: str
+    model_version: str
+    eval_note: str
+    eval_n: Count | None
+    photo_id: str | None
+    requires_confirmation: Literal[True] = True
+
+
+class NearbyReport(BaseModel):
+    service_request_id: str
+    service_name: str
+    service_type: str
+    status: str
+    requested_datetime: datetime
+    closed_datetime: datetime | None
+    address: str | None = None
+    zip_code: str | None
+    approx_lat: float
+    approx_lon: float
+    distance_m: Days
+    days_ago: Count
+
+
+class NearbyResponse(BaseModel):
+    available: bool
+    reason: Literal["no_location", "outside_data_coverage"] | None = None
+    same_category: list[NearbyReport] = Field(default_factory=list)
+    related_category: list[NearbyReport] = Field(default_factory=list)
+    total_count: Count = 0
+    same_category_count: Count = 0
+    related_category_count: Count = 0
+    radius_m: int
+    days: int
+    as_of: datetime | None = None
+    ingested_at: datetime | None = None
+    window_start: datetime | None = None
+    window_end: datetime | None = None
+    coverage_complete: bool | None = None
+
+
+class HistoryWindow(BaseModel):
+    window_days: int
+    as_of: datetime = Field(description="Coverage date of the public 311 feed.")
+    ingested_at: datetime = Field(description="When the covering snapshot finished ingesting.")
+    window_start: datetime
+    window_end: datetime
+    coverage_complete: bool
+
+
+class WaitTimeResponse(HistoryWindow):
+    category: str
+    service_name: str
+    zip_code: ZipCode | None
+    median_days: Days | None
+    n: Count
+    status: Literal["ok", "not_enough_data"]
+    citywide_median_days: Days | None
+    citywide_n: Count
+
+
+class HistoryTableRow(BaseModel):
+    category: str
+    service_name: str
+    zip_code: ZipCode
+    median_days: Days
+    n: Count
+
+
+class HistoryTableResponse(HistoryWindow):
+    rows: list[HistoryTableRow]
+    total_count: Count
+    limit: int
+    offset: Count
