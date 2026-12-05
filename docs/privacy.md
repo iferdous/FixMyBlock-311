@@ -14,10 +14,17 @@
 - Send residents to the city’s official service pages. Residents enter their report details and
   complete their submission through Philly311.
 
-## Photo review checklist
+## Completed public baseline checks
 
-The Stage 3 controls below are defined. Each unchecked item is a review to complete
-when the relevant photo, demo, or pilot exists.
+The Stage 4 input manifest records source, credit, licence, label evidence, and
+privacy review for 66 admitted files. The hosted run used metadata-free
+derivatives and masked identifying regions in four files. Its encrypted
+artifacts and the final manifest matched their hashes on the SSK. [Stage 4 results](measurements/eval-zero-shot-2026-12-04.md)
+
+## Field, demo, and pilot checklist
+
+Keep the open items for the specific contributed and public-facing copies
+when they exist.
 
 - [x] Blank project templates omit full street addresses and contributor contact fields.
   Photo IDs and scene IDs are opaque. Use only a ZIP and a block label when available.
@@ -31,7 +38,9 @@ when the relevant photo, demo, or pilot exists.
   readable plates, numbers on homes, and identifying documents. Redact salient details
   on a derivative with an image editor such as GIMP. Retain the photo only when the
   redacted copy still supports its label.
-- [ ] Export a clean derivative with metadata omitted and verify it with ExifTool.
+- [ ] Export a clean derivative with metadata omitted and check the actual file.
+  The [field preparation command](field-collection.md#private-intake-and-image-review)
+  applies upright masks and checks the JPEG. Use ExifTool as a second check.
   Check EXIF, GPS, IPTC, XMP, and embedded thumbnails on the copy that will leave private
   processing. Keep required public rights credits in the attribution manifest.
 - [ ] Record final face/plate redaction and metadata review before split assignment

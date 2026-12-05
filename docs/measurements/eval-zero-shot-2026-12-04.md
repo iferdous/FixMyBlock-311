@@ -9,6 +9,9 @@ credit and checked licence. Four photographs have masked identifying regions.
 The [JSON receipt](eval-zero-shot-2026-12-04.json) records the exact checkpoint
 and cohort hashes. [Hosted evaluation](https://github.com/iferdous/FixMyBlock-311/actions/runs/47475920921)
 
+Of the 28 documented exclusions, nine lacked clear evidence for a label.
+[Exclusion audit](eval-zero-shot-exclusions.json)
+
 | Method | Top-1 | Top-3 |
 | --- | ---: | ---: |
 | Single prompt | 96.7% (58/60) | 100.0% (60/60) |

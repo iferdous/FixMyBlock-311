@@ -30,11 +30,11 @@ enough for an evaluation label, when to ask the resident, and when to set a phot
 
 ## Public baseline and optional supervised data
 
-Stage 4 will curate about 60 labelled internet photos, with 10 per frozen label, plus
-separately reported unsupported and ambiguous examples. Source selection, label
-evidence, grouping, and privacy review follow the [public photo guide](../ml/PUBLIC_PHOTOS.md).
-This is the zero-shot evaluation plan. It uses pretrained weights and requires no
-project-specific image training.
+Stage 4 froze 60 labelled internet photos, with 10 per label, and six unsupported
+controls. Nine reviewed photos were excluded for ambiguous label evidence.
+Source selection, evidence, grouping, and privacy review follow the
+[public photo guide](../ml/PUBLIC_PHOTOS.md). [Results](measurements/eval-zero-shot-2026-12-04.md) ·
+[Exclusion audit](measurements/eval-zero-shot-exclusions.json)
 
 The optional later supervised split starts at 200 eligible photos, with at least 20
 per label and at least three independent scenes per label. One scene may contain
@@ -54,6 +54,8 @@ Indivisible scenes take precedence over exact percentages. Ambiguous rows are
 retained separately and receive no supervised split. Prompt changes, model
 selection, and hyperparameters use validation or a separate development pool.
 The locked test is used for reporting after those choices are fixed.
+Follow the [field collection and review gate](field-collection.md) when private
+contributions arrive.
 
 ## Use the private templates
 
