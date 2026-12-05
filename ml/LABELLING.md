@@ -117,3 +117,19 @@ lot. A photo of ordinary set-out containers needs the scheduled pickup time and 
 the truck missed them. A lot photo needs evidence of vacancy and a maintenance concern.
 Treat either case as unsupported or ambiguous for the six-label photo benchmark as the
 evidence warrants. [Six-label decision](../docs/photo-data-plan.md)
+
+## Fill the supervised manifest
+
+Copy the [blank manifest](labelling_template.csv) and [scene-group sheet](scene_groups_template.csv)
+to private SSK storage. Use a sequential `FMB-001` style ID and the matching filename,
+for example `FMB-001.jpg`. Use the stable category ID from this guide. Enter a first name
+or single-word contributor alias. Enter a five-digit ZIP, a block label such as
+`Woodland Ave, 1900 block`, and an ISO date when each is known. Keep notes brief and
+leave personal details out of them.
+
+Use `yes` or `no` for the three review fields. `blur_needed=yes` means identifying
+content still needs work. Set it to `no` on the reviewed copy after privacy clearance.
+`exif_stripped=yes` records checked metadata removal. Leave the `split` field empty
+for the tool to assign. In the sidecar, use an opaque ID such as `scene-014` rather than
+an address, uploader account, or descriptive landmark. Map every photo to exactly one
+scene, including rows marked ambiguous.
