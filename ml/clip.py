@@ -50,15 +50,18 @@ def encode_prompts(model, tokenizer, prompt_lists: dict[str, tuple[str, ...]]) -
 
 
 @torch.inference_mode()
-def photo_batch(model, preprocess, image_path: Path, *, augment=None) -> torch.Tensor:
-    with Image.open(image_path) as photo:
-        upright = ImageOps.exif_transpose(photo).convert("RGB")
-        image = preprocess(augment(upright) if augment is not None else upright)
+def photo_batch(model, preprocess, image_path: Path | Image.Image, *, augment=None) -> torch.Tensor:
+    if isinstance(image_path, Image.Image):
+        upright = ImageOps.exif_transpose(image_path).convert("RGB")
+    else:
+        with Image.open(image_path) as photo:
+            upright = ImageOps.exif_transpose(photo).convert("RGB")
+    image = preprocess(augment(upright) if augment is not None else upright)
     return image.unsqueeze(0).to(model.logit_scale.device)
 
 
 @torch.inference_mode()
-def encode_photo(model, preprocess, image_path: Path) -> torch.Tensor:
+def encode_photo(model, preprocess, image_path: Path | Image.Image) -> torch.Tensor:
     image = model.encode_image(photo_batch(model, preprocess, image_path))
     return F.normalize(image.float(), dim=-1).squeeze(0)
 
