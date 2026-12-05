@@ -1,0 +1,79 @@
+name: PostGIS pipeline
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "pipeline/**"
+      - "backend/tests/test_pipeline*.py"
+      - "requirements*.txt"
+      - "pyproject.toml"
+      - ".github/workflows/postgis.yml"
+  pull_request:
+    paths:
+      - "pipeline/**"
+      - "backend/tests/test_pipeline*.py"
+      - "requirements*.txt"
+      - "pyproject.toml"
+      - ".github/workflows/postgis.yml"
+  workflow_dispatch:
+    inputs:
+      benchmark:
+        description: Run the public CARTO October sample and refresh
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  postgis:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgis/postgis:16-3.7@sha256:81a9ca54f7679a22e18d5098f2bd87ff9985c2a67ac71630d2a2fa1ca1bf0e68
+        env:
+          POSTGRES_USER: pipeline_test
+          POSTGRES_PASSWORD: disposable-ci-password
+          POSTGRES_DB: fixmyblock_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pipeline_test -d fixmyblock_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://pipeline_test:disposable-ci-password@localhost:5432/fixmyblock_test
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Install pinned pipeline dependencies
+        run: |
+          awk '/^(httpx|psycopg|psycopg-binary|python-dotenv|pytest)==/' \
+            requirements.txt requirements-dev.txt > "$RUNNER_TEMP/pipeline-requirements.txt"
+          python -m pip install -c requirements.txt -r "$RUNNER_TEMP/pipeline-requirements.txt"
+      - name: Test PostGIS ingest, retries, and routing
+        run: python -m pytest -q -m integration backend/tests/test_pipeline_postgis.py
+      - name: Benchmark one month, repeat it, and run the incremental refresh
+        if: github.event_name == 'workflow_dispatch' && inputs.benchmark
+        run: |
+          export DATABASE_URL="$TEST_DATABASE_URL"
+          output="$RUNNER_TEMP/stage-1-benchmark"
+          python -m pipeline.ingest_311 --start 2026-10-01 --end 2026-11-01 --output-dir "$output"
+          python -m pipeline.seed_routing
+          python -m pipeline.ingest_311 --start 2026-10-01 --end 2026-11-01 \
+            --recheck-days 0 --output-dir "$output"
+          python -m pipeline.refresh_311 --output-dir "$output"
+      - name: Upload aggregate benchmark receipts
+        if: github.event_name == 'workflow_dispatch' && inputs.benchmark
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stage-1-benchmark-receipts
+          path: ${{ runner.temp }}/stage-1-benchmark/ingest-311-*.json
+          if-no-files-found: error
+          retention-days: 3

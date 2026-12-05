@@ -24,3 +24,7 @@ flowchart LR
 PostGIS will represent location and calculate distances in metres. Closure summaries will state the
 request cohort, the data coverage date, and the number of eligible closed cases. The exact route
 taxonomy belongs to the 311 data and official guidance. The photo model supplies suggestions.
+
+Stage 1 records the source schema and adds the history ingest, route map, and update-aware
+refresh. Its [ingest runbook](311-ingest.md) explains the service filter, audit receipts, and
+freshness fields used by later stages.
