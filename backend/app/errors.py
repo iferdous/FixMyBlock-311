@@ -20,6 +20,7 @@ class ApiError(HTTPException):
 
 
 def error_response(status: int, code: str, detail: str, headers=None):
+    headers = {"Cache-Control": "no-store"} | (headers or {})
     return JSONResponse(ErrorResponse(detail=detail, code=code).model_dump(), status, headers)
 
 
