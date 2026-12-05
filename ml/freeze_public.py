@@ -48,7 +48,8 @@ def freeze(source: Commons, review: dict, output: Path) -> list[dict]:
         if item is None or item["licence_id"] != entry["licence_id"]:
             raise ValueError(f"{photo_id} no longer has its reviewed licence or source record.")
         filename = f"{photo_id}.jpg"
-        digest = source.photo(item["media_url"], images / filename)
+        media_url = item["original_url"] if entry.get("original_download") else item["media_url"]
+        digest = source.photo(media_url, images / filename)
         if digest != entry["sha256"]:
             raise ValueError(f"{photo_id} source image changed since review.")
         pool = "challenge" if entry["category"] == "unsupported" else "baseline"

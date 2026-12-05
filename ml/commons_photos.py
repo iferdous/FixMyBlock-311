@@ -84,6 +84,7 @@ class Commons:
                 prop="imageinfo",
                 pageids="|".join(map(str, ids[start : start + 35])),
                 iiprop="url|size|mime|sha1|extmetadata",
+                iiurlwidth=960,
                 iiextmetadatafilter=(
                     "LicenseUrl|Artist|Credit|ImageDescription|Restrictions|AttributionRequired"
                 ),
@@ -163,7 +164,8 @@ def candidate(page: dict, category: str) -> dict | None:
         "title": title,
         "description": _text(value("ImageDescription"))[:1000],
         "original_sha1": info["sha1"],
-        "media_url": info["url"],
+        "media_url": info.get("thumburl", info["url"]),
+        "original_url": info["url"],
     }
 
 
@@ -286,7 +288,7 @@ def collect(
     _write_csv(
         output / "source-details.csv",
         all_rows,
-        ("photo_id", "title", "description", "original_sha1", "media_url"),
+        ("photo_id", "title", "description", "original_sha1", "media_url", "original_url"),
     )
     return counts
 
