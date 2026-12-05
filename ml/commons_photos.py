@@ -95,16 +95,7 @@ class Commons:
         parsed = urlsplit(url)
         if parsed.scheme != "https" or parsed.netloc != "upload.wikimedia.org":
             raise ValueError("Unexpected Wikimedia media host.")
-        content = bytearray()
-        try:
-            with self.client.stream("GET", url) as response:
-                response.raise_for_status()
-                for block in response.iter_bytes(65_536):
-                    if len(content) + len(block) > MAX_BYTES:
-                        raise ValueError("Image exceeds the download limit.")
-                    content.extend(block)
-        finally:
-            time.sleep(0.25)
+        content = self._download(url)
         with Image.open(BytesIO(content)) as source:
             if source.width * source.height > MAX_PIXELS or getattr(source, "n_frames", 1) != 1:
                 raise ValueError("Image exceeds the pixel limit or is animated.")
@@ -112,6 +103,25 @@ class Commons:
             photo.thumbnail((1280, 1280), Image.Resampling.LANCZOS)
             photo.save(destination, format="JPEG", quality=92)
         return hashlib.sha256(destination.read_bytes()).hexdigest()
+
+    def _download(self, url: str) -> bytearray:
+        for attempt in range(3):
+            time.sleep(1.25)
+            content = bytearray()
+            with self.client.stream("GET", url) as response:
+                if (response.status_code == 429 or response.status_code >= 500) and attempt < 2:
+                    advised = response.headers.get("Retry-After", "")
+                    delay = max(4 * (attempt + 1), int(advised) if advised.isdecimal() else 0)
+                    if delay <= 60:
+                        time.sleep(delay)
+                        continue
+                response.raise_for_status()
+                for block in response.iter_bytes(65_536):
+                    if len(content) + len(block) > MAX_BYTES:
+                        raise ValueError("Image exceeds the download limit.")
+                    content.extend(block)
+                return content
+        raise RuntimeError("Wikimedia media retry window was exhausted.")
 
 
 def _text(value: str) -> str:
@@ -219,6 +229,7 @@ def collect(
             key=_priority,
         )
         authors = Counter()
+        failures = Counter()
         selected = []
         for found in choices[offset:]:
             if len(selected) == limit:
@@ -231,7 +242,19 @@ def collect(
             destination = images / filename
             try:
                 digest = source.photo(found["media_url"], destination)
-            except (httpx.HTTPError, UnidentifiedImageError, ValueError, OSError):
+            except httpx.HTTPError as error:
+                code = (
+                    error.response.status_code
+                    if isinstance(error, httpx.HTTPStatusError)
+                    else "transport"
+                )
+                failures[code] += 1
+                destination.unlink(missing_ok=True)
+                if failures[code] >= 4:
+                    break
+                continue
+            except (UnidentifiedImageError, ValueError, OSError):
+                failures["invalid_image"] += 1
                 destination.unlink(missing_ok=True)
                 continue
             if digest in hashes:
@@ -253,7 +276,11 @@ def collect(
             )
         _sheet(selected, output, category)
         counts[category] = len(selected)
-        print(f"{category}: {len(selected)} candidates", flush=True)
+        print(
+            f"{category}: {len(selected)} candidates from {len(choices)} eligible records. "
+            f"Media failures {dict(failures)}.",
+            flush=True,
+        )
         all_rows.extend(selected)
     _write_csv(output / "candidates.csv", all_rows, PUBLIC_FIELDS)
     _write_csv(
