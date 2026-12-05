@@ -6,12 +6,13 @@ The optional field gate still requires a real cohort.
 
 ## Stage 0 · Environment and repository
 
-The mounted SSK checkout is the project workspace. Python 3.11.18, Torch
-2.15.0 and OpenCLIP 4.2.2 imported on arm64. Node 24.14.0 passed the frontend
-test and production build. The repo excludes secrets, raw photos, data, weights,
-and individual run artifacts. Private inputs and outputs have separate paths
+The mounted SSK checkout is the project workspace (`scripts/ssk-env.sh`, with
+`$FIXMYBLOCK_ROOT/cache/toolchain/uv/bin/uv` when bootstrapping Python 3.11). Python
+3.11.18, Torch 2.15.0 and OpenCLIP 4.2.2 imported on arm64. Node 24.14.0 passed the
+frontend test and production build. The repo excludes secrets, raw photos, data,
+weights, and individual run artifacts. Private inputs and outputs have separate paths
 on the SSK. Hosted runners supply PostGIS and Linux evaluation compute.
-[Setup and environment](../README.md#development-setup)
+[Setup and environment](../README.md#try-it-yourself)
 
 ## Stage 1 · Philadelphia 311 ingest
 
