@@ -24,11 +24,15 @@ def compile_review(catalogues: list[Path], decisions: Path) -> dict:
 
     review = {"accepted": [], "excluded": {}}
     seen = set()
+    approved_assets = set()
+    approved_hashes = set()
     with decisions.open(encoding="utf-8", newline="") as source:
         reader = csv.DictReader(source, delimiter="\t", strict=True)
         if tuple(reader.fieldnames or ()) != FIELDS:
             raise ValueError("Use the tab-delimited photo_id, decision, and evidence columns.")
         for line, row in enumerate(reader, 2):
+            if None in row or any(value is None for value in row.values()):
+                raise ValueError(f"Review line {line} has the wrong number of columns.")
             photo_id, decision, evidence = (row[key].strip() for key in FIELDS)
             if photo_id not in photos or photo_id in seen or not evidence:
                 raise ValueError(
@@ -39,6 +43,11 @@ def compile_review(catalogues: list[Path], decisions: Path) -> dict:
                 review["excluded"][photo_id] = evidence
             elif decision == "accept":
                 photo = photos[photo_id]
+                asset, digest = photo["source_asset_id"], photo["sha256"]
+                if asset in approved_assets or digest in approved_hashes:
+                    raise ValueError(f"Review line {line} repeats an approved source or copy.")
+                approved_assets.add(asset)
+                approved_hashes.add(digest)
                 review["accepted"].append(
                     {
                         key: photo[key]
