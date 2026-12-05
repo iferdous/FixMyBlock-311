@@ -27,11 +27,11 @@ def redact_copy(path: Path, boxes: list[list[int]]) -> str:
 
 
 def freeze(
-    source: Commons, review: dict, output: Path, *, copies: Path | None = None
+    source: Commons, review: dict, output: Path, *, copies: Path | None = None, study: bool = False
 ) -> list[dict]:
     accepted = review["accepted"]
     reasons = review.get("excluded", {})
-    if not isinstance(accepted, list) or not 50 <= len(accepted) <= 125:
+    if not isinstance(accepted, list) or not (30 if study else 50) <= len(accepted) <= 125:
         raise ValueError("Provide a reviewed baseline and optional controls.")
     ids = [entry["photo_id"] for entry in accepted] + list(reasons)
     if len(ids) != len(set(ids)) or any(not PHOTO_ID.fullmatch(item) for item in ids):
@@ -42,7 +42,10 @@ def freeze(
     valid_categories = {*PHOTO_CATEGORIES, "unsupported"}
     counts = Counter(entry["category"] for entry in accepted)
     positives = len(accepted) - counts["unsupported"]
-    if (
+    if study:
+        if counts.keys() - valid_categories or any(counts[key] < 5 for key in PHOTO_CATEGORIES):
+            raise ValueError("The independent study needs five eligible scenes per category.")
+    elif (
         not 50 <= positives <= 100
         or any(not 6 <= counts[key] <= 12 for key in PHOTO_CATEGORIES)
         or counts.keys() - valid_categories
@@ -126,13 +129,18 @@ def main() -> None:
     parser.add_argument("--review", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--copies", type=Path, help="Directory of the exact reviewed copies")
+    parser.add_argument(
+        "--study", action="store_true", help="Prepare an independent Stage 6 cohort"
+    )
     args = parser.parse_args()
     try:
         review = json.loads(args.review.read_text())
         with httpx.Client(
             headers={"User-Agent": AGENT}, timeout=40, transport=httpx.HTTPTransport(retries=2)
         ) as client:
-            rows = freeze(Commons(client), review, args.output, copies=args.copies)
+            rows = freeze(
+                Commons(client), review, args.output, copies=args.copies, study=args.study
+            )
     except httpx.HTTPError:
         parser.exit(1, "The reviewed sources could not be re-fetched. Check the publisher.\n")
     except (ValueError, KeyError, TypeError, OSError) as error:
