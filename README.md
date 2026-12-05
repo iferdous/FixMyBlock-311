@@ -98,3 +98,16 @@ results disclose the partial coverage whenever the requested date window extends
 
 See the [architecture overview](docs/architecture.md), the [311 ingest runbook](docs/311-ingest.md),
 and the [history methodology and restore instructions](docs/311-history.md).
+
+## Zero-shot photo evaluation
+
+OpenCLIP ViT-B/32 with `laion2b_s34b_b79k` and prompts v1 scored
+**96.7% Top-1 (58/60)** and **100% Top-3 (60/60)** on the curated Wikimedia
+Commons cohort, with ten photos per category. The single-prompt and ensemble
+results tied. On a hosted Linux CPU, model load took **1.86 s** and ensemble
+inference took **55.27 ms mean** and **61.37 ms p95** across 66 photos.
+
+All six separate unsupported controls received a supported label. The results
+establish a reference for future model and abstention comparisons on held-out
+inputs. [Results and errors](docs/measurements/eval-zero-shot-2026-12-04.md) ·
+[Evaluation method](docs/zero-shot.md)
