@@ -111,3 +111,11 @@ All six separate unsupported controls received a supported label. The results
 establish a reference for future model and abstention comparisons on held-out
 inputs. [Results and errors](docs/measurements/eval-zero-shot-2026-12-04.md) ·
 [Evaluation method](docs/zero-shot.md)
+
+## Field-photo collection
+
+The optional Stage 5 intake is ready for Philadelphia contributor photos.
+The workflow checks opt-in permission, privacy review, label agreement, and
+scene-disjoint splits. Real field collection remains deferred. The public
+zero-shot baseline supports the next stage. [Field runbook](docs/field-collection.md) ·
+[Stages 0–5 audit](docs/stage-0-5-audit.md)
