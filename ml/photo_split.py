@@ -15,6 +15,9 @@ from .photo_manifest import LABEL_FIELDS, SCENE_FIELDS, csv_records, read_labels
 
 EXCLUSION_FIELDS = ("photo_id", "reason", "date")
 LOCKED_FILES = (*[f"{split}.csv" for split in SPLITS], "ambiguous.csv", "scene_groups.csv")
+RECEIPT_FILE = "photo-split.json"
+LOCK_FILE_SETS = {2: LOCKED_FILES, 3: (*LOCKED_FILES, RECEIPT_FILE)}
+LOCK_VERSION = 3
 
 
 def _write_csv(path: Path, fields: tuple[str, ...], rows) -> None:
@@ -85,10 +88,13 @@ def publish_split(manifest: Path, sidecar: Path, output: Path) -> dict:
             ),
         )
         _write_csv(bundle / "test-exclusions.csv", EXCLUSION_FIELDS, [])
-        _write_json(bundle / "photo-split.json", receipt)
+        _write_json(bundle / RECEIPT_FILE, receipt)
         _write_json(
             bundle / "test.lock.json",
-            {"version": 2, "files": {name: _sha256(bundle / name) for name in LOCKED_FILES}},
+            {
+                "version": LOCK_VERSION,
+                "files": {name: _sha256(bundle / name) for name in LOCK_FILE_SETS[LOCK_VERSION]},
+            },
         )
         try:
             bundle.rename(output)
@@ -100,13 +106,16 @@ def publish_split(manifest: Path, sidecar: Path, output: Path) -> dict:
 
 
 def verify_test_lock(bundle: Path) -> None:
-    """Check the published partitions and scene assignments against the private lock."""
+    """Check the published files against the versioned private lock."""
     lock = json.loads((bundle / "test.lock.json").read_text(encoding="utf-8"))
     if isinstance(lock, dict) and lock.keys() == {"sha256"}:
         files = {"test.csv": lock["sha256"]}
-    elif isinstance(lock, dict) and lock.get("version") == 2:
+    elif isinstance(lock, dict) and type(lock.get("version")) is int:
+        expected = LOCK_FILE_SETS.get(lock["version"])
+        if expected is None:
+            raise ValueError("The split lock receipt has an unknown format.")
         files = lock.get("files")
-        if not isinstance(files, dict) or files.keys() != set(LOCKED_FILES):
+        if not isinstance(files, dict) or files.keys() != set(expected):
             raise ValueError("The split lock receipt is missing one or more bundle files.")
     else:
         raise ValueError("The split lock receipt has an unknown format.")

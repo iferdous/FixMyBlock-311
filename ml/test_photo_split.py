@@ -91,7 +91,9 @@ def test_can_record_exclusions_while_preserving_original_test_bytes(input_files,
         verify_test_lock(bundle)
 
 
-@pytest.mark.parametrize("name", ["train.csv", "val.csv", "ambiguous.csv", "scene_groups.csv"])
+@pytest.mark.parametrize(
+    "name", ["train.csv", "val.csv", "ambiguous.csv", "scene_groups.csv", "photo-split.json"]
+)
 def test_verify_detects_changes_to_the_rest_of_the_split(input_files, tmp_path, name):
     bundle = tmp_path / "split-v2"
     publish_split(*input_files, bundle)
@@ -99,6 +101,17 @@ def test_verify_detects_changes_to_the_rest_of_the_split(input_files, tmp_path, 
         changed.write(b"\n")
     with pytest.raises(ValueError, match="differs from its lock receipt"):
         load_locked_test(bundle)
+
+
+def test_partition_only_lock_remains_readable(input_files, tmp_path):
+    bundle = tmp_path / "v2-split"
+    publish_split(*input_files, bundle)
+    path = bundle / "test.lock.json"
+    lock = json.loads(path.read_text())
+    lock["version"] = 2
+    del lock["files"]["photo-split.json"]
+    path.write_text(json.dumps(lock))
+    assert len(load_locked_test(bundle)) == 30
 
 
 def test_original_test_only_lock_remains_readable(input_files, tmp_path):
