@@ -25,9 +25,12 @@ query. Its overall cohort covers the supported categories.
 
 The on-demand ZIP and citywide summaries cache for up to one hour inside a
 `History` instance. Build a new instance after a completed database refresh so its
-cache and coverage metadata share a snapshot. The SQL logs duration without logging
-the requested ZIP or the resident's coordinates. A p75 can be added later if people
-need a slower-end benchmark alongside the median.
+cache and coverage metadata share a snapshot. Uncached reads raise `HistoryUnavailable`
+during an active or interrupted ingest, or if the database has a newer completed run
+than the instance holds. Cache hits can still return their original snapshot with its
+original coverage dates. The SQL logs duration without logging the requested ZIP or the
+resident's coordinates. A p75 can be added later if people need a slower-end benchmark
+alongside the median.
 
 ## Nearby public reports
 

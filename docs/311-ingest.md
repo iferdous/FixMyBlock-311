@@ -49,13 +49,22 @@ to record those status changes.
 
 Each day is committed with its audit counters. A per-run private JSON checkpoint mirrors the
 committed database journal. Resume with the original command and `--resume RUN_ID` in place
-of date options. Choose an independent database for a benchmark so its backfill cannot define
+of date options. Complete any unfinished run before starting another. A header-only CARTO
+CSV is checked against the JSON response before an empty day is committed. Choose an
+independent database for a benchmark so its backfill cannot define
 the refresh scope of a long-lived database.
 
 Receipts count requests read and rows loaded by pass. Replay counts can include the same case
 multiple times. Use `database_scope.rows_in_scope` for the distinct stored case count, and
-`database_scope.no_location` for the number without a usable point. The public GitHub
-benchmark uploads aggregate receipts only.
+`database_scope.no_location` for the number without a usable point.
+`rows_removed_as_information` is a subset of `rows_skipped_info_requests`. It counts
+previously admitted tickets that the source reclassified with a current update timestamp.
+The pipeline remembers these source versions to prevent stale replays from restoring them.
+
+When a run finishes, its aggregate receipt is saved in PostgreSQL alongside its completion
+timestamp. Resuming a completed run can recreate its original audit files if file output
+failed or the files were moved. Keep the original audit files from older imports alongside
+their snapshots. The public GitHub benchmark uploads aggregate receipts only.
 
 For the local unit checks, run `python -m pytest -q`. Real PostGIS tests execute against a
 database ending in `_test` via `TEST_DATABASE_URL` and the integration marker. The PostGIS
@@ -77,6 +86,10 @@ The October table contained 141 cases without coordinates (1.19%) and 149 withou
 (1.26%). The refresh ran against the same source snapshot, so the integration test supplies the
 separate proof that an already-loaded case can change status and an older source version cannot
 overwrite it. [PostGIS integration run](https://github.com/iferdous/FixMyBlock-311/actions/runs/47457190022)
+
+The Stages 0–3 review reran this benchmark through December 4, 2026 workflow dispatch.
+The backfill again stored 11,870 tickets, replay made zero changes, and refresh added 679
+for 12,549 tickets. All three runs had zero rejects. [Review benchmark](https://github.com/iferdous/FixMyBlock-311/actions/runs/47470809698)
 
 ## History scope decision
 
