@@ -2,6 +2,15 @@ name: Stage 7 API benchmark
 
 on:
   workflow_dispatch:
+    inputs:
+      demo_asset:
+        description: Encrypted demo photo release asset ID
+        type: string
+        required: true
+      history_asset:
+        description: Encrypted history archive release asset ID
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -41,6 +50,18 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Fetch the encrypted benchmark inputs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEMO_ASSET: ${{ inputs.demo_asset }}
+          HISTORY_ASSET: ${{ inputs.history_asset }}
+          LOAD_HISTORY: ${{ matrix.postgis }}
+        run: |
+          sh scripts/fetch_encrypted_release_asset.sh "$DEMO_ASSET" "$RUNNER_TEMP/photo.age"
+          if [ "$LOAD_HISTORY" = true ]; then
+            sh scripts/fetch_encrypted_release_asset.sh "$HISTORY_ASSET" "$RUNNER_TEMP/history.tar.age"
+          fi
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
@@ -60,18 +81,15 @@ jobs:
           AGE_PLATFORM: ${{ matrix.platform }}
           AGE_SHA: ${{ matrix.age_sha }}
           TRANSFER_KEY: ${{ secrets.FIXMYBLOCK_STAGE7_TRANSFER_KEY }}
-          DEMO_URL: ${{ secrets.FIXMYBLOCK_STAGE7_DEMO_URL }}
         run: |
           umask 077
           test -n "$TRANSFER_KEY"
-          test -n "$DEMO_URL"
           curl --fail --silent --show-error --location --retry 2 \
             "https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-$AGE_PLATFORM.tar.gz" \
             --output "$RUNNER_TEMP/age.tar.gz"
           printf '%s  %s\n' "$AGE_SHA" "$RUNNER_TEMP/age.tar.gz" | shasum -a 256 -c -
           tar -xf "$RUNNER_TEMP/age.tar.gz" -C "$RUNNER_TEMP"
           printf '%s\n' "$TRANSFER_KEY" > "$RUNNER_TEMP/stage7-transfer.agekey"
-          curl --fail --silent --show-error --location "$DEMO_URL" --output "$RUNNER_TEMP/photo.age"
           "$RUNNER_TEMP/age/age" -d -i "$RUNNER_TEMP/stage7-transfer.agekey" \
             -o "$RUNNER_TEMP/demo.jpg" "$RUNNER_TEMP/photo.age"
 
@@ -87,13 +105,9 @@ jobs:
         if: matrix.postgis
         shell: bash
         env:
-          HISTORY_URL: ${{ secrets.FIXMYBLOCK_STAGE7_HISTORY_URL }}
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           umask 077
-          test -n "$HISTORY_URL"
-          curl --fail --silent --show-error --location "$HISTORY_URL" \
-            --output "$RUNNER_TEMP/history.tar.age"
           "$RUNNER_TEMP/age/age" -d -i "$RUNNER_TEMP/stage7-transfer.agekey" \
             -o "$RUNNER_TEMP/history.tar" "$RUNNER_TEMP/history.tar.age"
           # The image preloads extensions into POSTGRES_DB. Restore into an empty database.
