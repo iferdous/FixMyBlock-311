@@ -14,6 +14,7 @@ from .datasets import SEED, SPLIT_RECIPE, SPLITS, split_targets, stratified_spli
 from .photo_manifest import LABEL_FIELDS, SCENE_FIELDS, csv_records, read_labels, read_scene_groups
 
 EXCLUSION_FIELDS = ("photo_id", "reason", "date")
+LOCKED_FILES = (*[f"{split}.csv" for split in SPLITS], "ambiguous.csv", "scene_groups.csv")
 
 
 def _write_csv(path: Path, fields: tuple[str, ...], rows) -> None:
@@ -85,7 +86,10 @@ def publish_split(manifest: Path, sidecar: Path, output: Path) -> dict:
         )
         _write_csv(bundle / "test-exclusions.csv", EXCLUSION_FIELDS, [])
         _write_json(bundle / "photo-split.json", receipt)
-        _write_json(bundle / "test.lock.json", {"sha256": _sha256(bundle / "test.csv")})
+        _write_json(
+            bundle / "test.lock.json",
+            {"version": 2, "files": {name: _sha256(bundle / name) for name in LOCKED_FILES}},
+        )
         try:
             bundle.rename(output)
         except OSError as error:
@@ -96,10 +100,19 @@ def publish_split(manifest: Path, sidecar: Path, output: Path) -> dict:
 
 
 def verify_test_lock(bundle: Path) -> None:
-    """Check the original test CSV against the private lock receipt."""
+    """Check the published partitions and scene assignments against the private lock."""
     lock = json.loads((bundle / "test.lock.json").read_text(encoding="utf-8"))
-    if not isinstance(lock, dict) or lock.get("sha256") != _sha256(bundle / "test.csv"):
-        raise ValueError("The held-out test manifest differs from its lock receipt.")
+    if isinstance(lock, dict) and lock.keys() == {"sha256"}:
+        files = {"test.csv": lock["sha256"]}
+    elif isinstance(lock, dict) and lock.get("version") == 2:
+        files = lock.get("files")
+        if not isinstance(files, dict) or files.keys() != set(LOCKED_FILES):
+            raise ValueError("The split lock receipt is missing one or more bundle files.")
+    else:
+        raise ValueError("The split lock receipt has an unknown format.")
+    for name, digest in files.items():
+        if digest != _sha256(bundle / name):
+            raise ValueError(f"{name} differs from its lock receipt.")
 
 
 def load_locked_test(bundle: Path) -> list[dict[str, str]]:
@@ -128,7 +141,7 @@ def main() -> None:
     split.add_argument("--manifest", type=Path, required=True)
     split.add_argument("--scene-groups", type=Path, required=True)
     split.add_argument("--output", type=Path, required=True)
-    verify = commands.add_parser("verify", help="Check the locked test manifest")
+    verify = commands.add_parser("verify", help="Check the split lock and test exclusions")
     verify.add_argument("bundle", type=Path)
     args = parser.parse_args()
     try:
@@ -137,7 +150,7 @@ def main() -> None:
             print(json.dumps(receipt, indent=2))
         else:
             rows = load_locked_test(args.bundle)
-            print(f"Test manifest matches its lock receipt. Eligible test photos: {len(rows)}.")
+            print(f"Split matches its lock receipt. Eligible test photos: {len(rows)}.")
     except (OSError, ValueError, csv.Error) as error:
         parser.exit(1, f"{error}\n")
 
