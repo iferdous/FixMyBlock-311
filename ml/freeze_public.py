@@ -1,0 +1,111 @@
+"""Rebuild a reviewed Commons subset off-Mac and verify it against the reviewed copies."""
+
+import argparse
+import json
+from collections import Counter
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import httpx
+
+from .categories import PHOTO_CATEGORIES
+from .commons_photos import AGENT, Commons, _write_csv, candidate
+from .public_manifest import PHOTO_ID, PUBLIC_FIELDS, read_public_manifest, verify_images
+
+
+def freeze(source: Commons, review: dict, output: Path) -> list[dict]:
+    accepted = review["accepted"]
+    reasons = review.get("excluded", {})
+    if not isinstance(accepted, list) or not 50 <= len(accepted) <= 125:
+        raise ValueError("Provide a reviewed baseline and optional controls.")
+    ids = [entry["photo_id"] for entry in accepted] + list(reasons)
+    if len(ids) != len(set(ids)) or any(not PHOTO_ID.fullmatch(item) for item in ids):
+        raise ValueError("Every reviewed photo ID must be unique.")
+    assets = [int(entry["source_asset_id"]) for entry in accepted]
+    if len(assets) != len(set(assets)) or any(asset < 1 for asset in assets):
+        raise ValueError("Every accepted source asset must be unique.")
+    valid_categories = {*PHOTO_CATEGORIES, "unsupported"}
+    counts = Counter(entry["category"] for entry in accepted)
+    positives = len(accepted) - counts["unsupported"]
+    if (
+        not 50 <= positives <= 100
+        or any(not 6 <= counts[key] <= 12 for key in PHOTO_CATEGORIES)
+        or counts.keys() - valid_categories
+    ):
+        raise ValueError("The reviewed baseline needs 50–100 photos and 6–12 per category.")
+
+    images = output / "images"
+    images.mkdir(parents=True)
+    pages = {str(page["pageid"]): page for page in source.metadata(assets)}
+    reviewed_at = datetime.now(ZoneInfo("America/Chicago")).date().isoformat()
+    rows = []
+    private_provenance = []
+    for index, entry in enumerate(sorted(accepted, key=lambda item: item["photo_id"]), 1):
+        photo_id = entry["photo_id"]
+        page = pages.get(str(entry["source_asset_id"]), {})
+        item = candidate(page, entry["category"])
+        if item is None or item["licence_id"] != entry["licence_id"]:
+            raise ValueError(f"{photo_id} no longer has its reviewed licence or source record.")
+        filename = f"{photo_id}.jpg"
+        digest = source.photo(item["media_url"], images / filename)
+        if digest != entry["sha256"]:
+            raise ValueError(f"{photo_id} source image changed since review.")
+        pool = "challenge" if entry["category"] == "unsupported" else "baseline"
+        rows.append(
+            item
+            | {
+                "photo_id": photo_id,
+                "filename": filename,
+                "pool": pool,
+                "review_status": "accepted",
+                "licence_checked_at": reviewed_at,
+                "group_id": f"scene-{index:03}",
+                "privacy_review": "cleared",
+                "sha256": digest,
+                "evidence": entry["evidence"],
+            }
+        )
+        private_provenance.append(
+            {
+                "photo_id": photo_id,
+                "source_title": item["title"],
+                "description": item["description"],
+            }
+        )
+    rows.extend(
+        {"photo_id": photo_id, "review_status": "excluded", "exclusion_reason": reason}
+        for photo_id, reason in sorted(reasons.items())
+    )
+    manifest = output / "public_eval.csv"
+    _write_csv(manifest, rows, PUBLIC_FIELDS)
+    _write_csv(
+        output / "source-details.csv",
+        private_provenance,
+        ("photo_id", "source_title", "description"),
+    )
+    validated = read_public_manifest(manifest)
+    verify_images(validated, images)
+    return validated
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--review", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        review = json.loads(args.review.read_text())
+        with httpx.Client(
+            headers={"User-Agent": AGENT}, timeout=40, transport=httpx.HTTPTransport(retries=2)
+        ) as client:
+            rows = freeze(Commons(client), review, args.output)
+    except httpx.HTTPError:
+        parser.exit(1, "The reviewed sources could not be re-fetched. Check the publisher.\n")
+    except (ValueError, KeyError, TypeError, OSError) as error:
+        parser.exit(1, f"{error}\n")
+    print(f"Verified {sum(row['review_status'] == 'accepted' for row in rows)} reviewed photos.")
+
+
+if __name__ == "__main__":
+    main()
