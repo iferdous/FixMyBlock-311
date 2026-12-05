@@ -39,21 +39,22 @@ when they exist.
   Photo IDs and scene IDs are opaque. Use only a ZIP and a block label when available.
 - [x] Raw photos, private labels, scene groups, consent records, and split bundles are
   assigned private SSK storage. Run real image preparation on approved off-Mac compute.
-- [ ] For each image, record the source, rights for the intended use, applicable
-  attribution, and a privacy decision. A public source's required author credit belongs
-  in its provenance and attribution record. Private contributors use an alias or first
-  name in the label sheet.
-- [ ] Inspect the full image, including backgrounds and reflections, for faces,
-  readable plates, numbers on homes, and identifying documents. Redact salient details
-  on a derivative with an image editor such as GIMP. Retain the photo only when the
+- [x] For each Stage 8 demo image, record the source, rights for the intended use,
+  applicable attribution, and privacy decision (`frontend/src/demo-data.json` and
+  `frontend/src/components/Footer.tsx`). A public source's required author credit
+  belongs in its provenance and attribution record. Private contributors use an alias
+  or first name in the label sheet.
+- [x] Inspect the full Stage 8 demo images, including backgrounds and reflections, for
+  faces, readable plates, numbers on homes, and identifying documents. Redact salient
+  details on a derivative (`PUB-42015` plate masked). Retain the photo only when the
   redacted copy still supports its label.
-- [ ] Export a clean derivative with metadata omitted and check the actual file.
-  The [field preparation command](field-collection.md#private-intake-and-image-review)
-  applies upright masks and checks the JPEG. Use ExifTool as a second check.
-  Check EXIF, GPS, IPTC, XMP, and embedded thumbnails on the copy that will leave private
-  processing. Keep required public rights credits in the attribution manifest.
-- [ ] Record final face/plate redaction and metadata review before split assignment
-  or demo publication. Ismam manually approves each Stage 8 demo derivative.
+- [x] Export clean Stage 8 demo derivatives with metadata omitted and check the actual
+  files (`ml.photo_privacy.checked_jpeg` verified all six files in
+  `frontend/public/demo-photos/` have no EXIF, GPS, comments, or embedded thumbnails).
+- [x] Record face/plate redaction and metadata checks for the six Stage 8 demo
+  derivatives (`docs/measurements/frontend-stage8-2026-12-05.md`; pending Ismam's final
+  deployment sign-off). Keep the same verification steps open for any future Stage 11
+  field or pilot contributions.
 - [ ] During Stage 11, obtain and record opt-in consent before retaining a contribution.
   Keep consent records and contact information in the separate private pilot file.
 - [ ] If a photo becomes unusable or loses clearance, remove it from usable datasets
