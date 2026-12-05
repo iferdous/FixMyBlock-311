@@ -3,7 +3,7 @@
 A photo-first guide to the right Philly311 category, historical closure times in your ZIP, and similar
 public reports nearby.
 
-**Status** · Stage 7 API ready. Zero-shot OpenCLIP provides suggestions for resident confirmation.
+**Status** · Stage 8 React frontend and MapLibre map ready. Zero-shot OpenCLIP provides suggestions for resident confirmation.
 
 A resident photographs a vehicle on Woodland Avenue and confirms **Abandoned Vehicle** from the
 suggestions. FixMyBlock shows the route to the Philadelphia Police Department, the median time to
@@ -17,7 +17,7 @@ The resident finishes the report through the city’s own service. [Philadelphia
 | Data | Philadelphia CARTO SQL API and PostgreSQL with PostGIS |
 | Classification | PyTorch and OpenCLIP ViT-B/32 with LAION-2B weights |
 | API | Python, FastAPI, and Pydantic |
-| Frontend | React, TypeScript, and Vite |
+| Frontend | React, TypeScript, Vite, and MapLibre GL JS |
 | Verification | Ruff, pytest, Vitest, and GitHub Actions |
 
 The baseline covers 60 licence-checked internet photos across six frozen photo labels. Philadelphia field collection is optional for v1. [Photo plan](docs/photo-data-plan.md) · [Labelling guide](ml/LABELLING.md) · [Privacy rules](docs/privacy.md) · [Project budget](docs/budget.md)
@@ -69,7 +69,19 @@ npm --prefix frontend run build
 ```
 
 Run the API from the SSK checkout with `.venv/bin/python -B -m backend.app`.
-The [API runbook](docs/api.md) covers PostGIS setup and example requests.
+The [API runbook](docs/api.md) covers PostGIS setup and example requests. Run the
+frontend dev server with `npm --prefix frontend run dev`.
+
+## Frontend and map
+
+The Stage 8 web app renders six privacy-reviewed demo photos first alongside JPEG/PNG
+upload and mobile camera capture, interactive Top-3 category selection, Philly311 routing,
+730-day ZIP wait times with `n`, nearby 200 m / 90-day reports, and a MapLibre GL JS vector
+map using OpenFreeMap tiles. When the live API is unavailable, the app displays a
+**Saved demo only** badge and loads pre-computed cases from
+[the seeded demo dataset](frontend/src/demo-data.json).
+[Stage 8 frontend measurements](docs/measurements/frontend-stage8-2026-12-05.md) ·
+[Architecture choices](docs/architecture.md)
 
 ## Environment
 
