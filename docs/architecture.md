@@ -32,3 +32,7 @@ freshness fields used by later stages.
 Stage 2 adds the closure-time cohorts and indexed nearby-report queries. The
 [history runbook](311-history.md) defines the date windows, sample thresholds,
 cache refresh, and encrypted snapshot workflow.
+
+Stage 3 freezes the six photo classes while retaining eight verified civic routes. The
+[photo data plan](photo-data-plan.md) ties those classes to measured history and defines
+scene-disjoint supervised splits, a held-out public baseline, and the private test lock.

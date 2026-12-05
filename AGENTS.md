@@ -10,4 +10,4 @@ Use separate compute for dataset processing and model training. The SSK is the a
 
 ## Commit target
 
-The project target is 270 meaningful Git commits. Each commit should capture one coherent change that can be reviewed. Track progress against commits reachable from `main` once the history exists.
+The project target is 270 meaningful Git commits. Commit each coherent implementation, test, or documentation slice after its focused checks pass. Keep the history granular enough to review each change independently. Track progress against commits reachable from `main` once the history exists.

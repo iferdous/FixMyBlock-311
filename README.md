@@ -3,7 +3,7 @@
 A photo-first guide to the right Philly311 category, historical closure times in your ZIP, and similar
 public reports nearby.
 
-**Status** · Stage 2 closure history and nearby queries verified against a restored PostGIS snapshot. The encrypted archive lives on the SSK.
+**Status** · Stage 3 photo taxonomy, source plan, and split tooling verified. Stage 4 will curate and evaluate the zero-shot baseline.
 
 A resident photographs a vehicle on Woodland Avenue and confirms **Abandoned Vehicle** from the
 suggestions. FixMyBlock shows the route to the Philadelphia Police Department, the median time to
@@ -20,8 +20,7 @@ The resident finishes the report through the city’s own service. [Philadelphia
 | Frontend | React, TypeScript, and Vite |
 | Verification | Ruff, pytest, Vitest, and GitHub Actions |
 
-The first baseline uses licence-checked internet photos. Local photo collection is a later option.
-See [privacy rules](docs/privacy.md) and the [project budget](docs/budget.md).
+The first baseline targets 60 licence-checked internet photos across six frozen photo labels. Local photo collection is a later option. [Photo plan](docs/photo-data-plan.md) · [Labelling guide](ml/LABELLING.md) · [Privacy rules](docs/privacy.md) · [Project budget](docs/budget.md)
 
 ## Name check
 

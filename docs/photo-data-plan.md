@@ -27,3 +27,63 @@ concentrate on the visible issue and reserve those two decisions for resident in
 Abandonment, outage, authorization of graffiti, and dumping still depend on context.
 The model supplies a shortlist of possible routes. The guide records which evidence is
 enough for an evaluation label, when to ask the resident, and when to set a photo aside.
+
+## Public baseline and optional supervised data
+
+Stage 4 will curate about 60 labelled internet photos, with 10 per frozen label, plus
+separately reported unsupported and ambiguous examples. Source selection, label
+evidence, grouping, and privacy review follow the [public photo guide](../ml/PUBLIC_PHOTOS.md).
+This is the zero-shot evaluation plan. It uses pretrained weights and requires no
+project-specific image training.
+
+The optional later supervised split starts at 200 eligible photos, with at least 20
+per label and at least three independent scenes per label. One scene may contain
+several photos or labels. Keep its examples together and report any difference
+between the target and actual counts.
+
+| Eligible photos | Train | Validation | Locked test |
+| ---: | ---: | ---: | ---: |
+| 200 | 140 | 30 | 30 |
+| 350 | 245 | 52 | 53 |
+| 500 | 350 | 75 | 75 |
+
+The target ratios are 70/15/15 with seed **42**. The splitter first balances integer
+category quotas against the global targets. It assigns larger scene groups first,
+tracking remaining scenes so each label can still appear in every partition.
+Indivisible scenes take precedence over exact percentages. Ambiguous rows are
+retained separately and receive no supervised split. Prompt changes, model
+selection, and hyperparameters use validation or a separate development pool.
+The locked test is used for reporting after those choices are fixed.
+
+## Use the private templates
+
+Store the filled [label sheet](../ml/labelling_template.csv) and
+[scene groups](../ml/scene_groups_template.csv) on the SSK. Run the actual split
+on approved off-Mac compute with access to private project storage.
+
+```sh
+python -m ml.photo_split split --manifest "$PRIVATE_LABELS" \
+  --scene-groups "$PRIVATE_SCENES" --output "$NEW_SPLIT_BUNDLE"
+python -m ml.photo_split verify "$NEW_SPLIT_BUNDLE"
+```
+
+The output bundle contains train, validation, test, ambiguous rows, a scene manifest,
+and a counts-only receipt. The test CSV has a private SHA-256 lock. For a justified
+removal, append the photo ID, reason, and date to the private `test-exclusions.csv`.
+Preserve the original CSV and record the remaining evaluation sample size. A new
+cohort needs a new version and a separately reported result. Keep Stage 4's public
+baseline scenes separate from later training, tuning, and demo scenes.
+
+## Stage 3 verification
+
+- Six connected photo routes and two context-only routes are pinned to the measured
+  Stage 2 citywide cohorts. The [plan receipt](measurements/photo-plan.json) regenerates
+  with `python -m scripts.build_photo_plan`.
+- The labelled-photo formats, ambiguous-row handling, cross-label scene grouping,
+  and exact single-photo-scene target sizes were verified with synthetic data.
+  Tests also verified test-file tamper detection, concurrent publication, and retry
+  after a failed write.
+- The [privacy checklist](privacy.md) records the controls in place and the per-image,
+  demo, and pilot checks to carry out when the assets exist. Stage 3 defines the
+  dataset contract. Real image counts, reviewer agreement, and accuracy are measured
+  in their respective later stages.
