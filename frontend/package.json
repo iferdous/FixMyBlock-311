@@ -9,7 +9,8 @@
   "scripts": {
     "dev": "vite",
     "test": "vitest run",
-    "build": "tsc --noEmit && vite build"
+    "build": "tsc --noEmit && vite build",
+    "smoke": "node tests/smoke.mjs"
   },
   "dependencies": {
     "maplibre-gl": "^6.21.0",
