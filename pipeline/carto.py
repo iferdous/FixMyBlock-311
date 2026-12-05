@@ -111,7 +111,11 @@ class CartoSource:
             reader = csv.DictReader(io.StringIO(response.text, newline=""), strict=True)
             if list(reader.fieldnames or ()) != [*SOURCE_FIELDS, WINDOW_COUNT]:
                 raise ValueError("Unexpected CSV header")
-            return checked_rows(list(reader))
+            rows = checked_rows(list(reader))
+            if rows:
+                return rows
+            # A header-only response cannot distinguish a zero-row day from truncation.
+            raise ValueError("Unconfirmed empty CSV window")
         except (csv.Error, ValueError):
             self.activity["csv_fallbacks"] += 1
         try:

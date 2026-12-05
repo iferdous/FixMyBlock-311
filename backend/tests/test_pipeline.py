@@ -126,6 +126,24 @@ def test_source_retries_rate_limit_and_falls_back_on_truncated_csv(monkeypatch):
     assert seen == ["csv", "csv", "json"]
 
 
+@pytest.mark.parametrize("rows", [[], [sample_row() | {WINDOW_COUNT: 1}]])
+def test_source_confirms_header_only_csv_with_json(monkeypatch, rows):
+    monkeypatch.setattr("pipeline.carto.time.sleep", lambda _: None)
+    formats = []
+
+    def response(request):
+        formats.append(request.url.params["format"])
+        if formats[-1] == "csv":
+            return httpx.Response(200, text=",".join((*SOURCE_FIELDS, WINDOW_COUNT)) + "\n")
+        return httpx.Response(200, json={"rows": rows, "total_rows": len(rows)})
+
+    with httpx.Client(transport=httpx.MockTransport(response)) as client:
+        source = CartoSource(client)
+        assert source.fetch_window(Window("created", OCTOBER), OCTOBER, NOVEMBER) == rows
+        assert source.activity["csv_fallbacks"] == 1
+    assert formats == ["csv", "json"]
+
+
 def test_routing_covers_every_audited_top_name_and_keeps_subtypes_distinct():
     routes = read_routes(ROOT / "pipeline" / "routing.csv")
     audit_path = ROOT / "docs" / "measurements" / "carto-source-audit.json"
