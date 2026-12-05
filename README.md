@@ -3,7 +3,7 @@
 A photo-first guide to the right Philly311 category, historical closure times in your ZIP, and similar
 public reports nearby.
 
-**Status** · Stage 6 complete. Zero-shot OpenCLIP is the v1 model choice with resident confirmation.
+**Status** · Stage 7 API ready. Zero-shot OpenCLIP provides suggestions for resident confirmation.
 
 A resident photographs a vehicle on Woodland Avenue and confirms **Abandoned Vehicle** from the
 suggestions. FixMyBlock shows the route to the Philadelphia Police Department, the median time to
@@ -67,8 +67,8 @@ npm --prefix frontend test
 npm --prefix frontend run build
 ```
 
-Use `npm --prefix frontend run dev` for the frontend and
-`.venv/bin/python -m uvicorn app.main:app --app-dir backend` for the API scaffold.
+Run the API from the SSK checkout with `.venv/bin/python -B -m backend.app`.
+The [API runbook](docs/api.md) covers PostGIS setup and example requests.
 
 ## Environment
 
@@ -123,6 +123,14 @@ The experimental rejection rule admitted one of five unsupported test photos
 and is disabled for v1. Residents must confirm a suggested category.
 [Stage 6 measurements](docs/measurements/train-report-2026-12-05.md) ·
 [Study protocol](docs/model-study.md)
+
+## Backend API
+
+The service returns three ranked routes from `POST /classify`. The
+`GET /nearby` and `GET /history` endpoints expose data coverage and sample
+counts alongside public reports and historical medians. The local OpenAPI
+interface is at [Swagger UI](http://127.0.0.1:8000/docs) when the server runs.
+[API contract and curl examples](docs/api.md)
 
 ## Field-photo collection
 
