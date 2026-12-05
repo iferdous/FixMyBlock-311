@@ -96,7 +96,7 @@ jobs:
             --output "$RUNNER_TEMP/history.tar.age"
           "$RUNNER_TEMP/age/age" -d -i "$RUNNER_TEMP/stage7-transfer.agekey" \
             -o "$RUNNER_TEMP/history.tar" "$RUNNER_TEMP/history.tar.age"
-          tar -xOf "$RUNNER_TEMP/history.tar" history.dump | docker exec -i "$POSTGRES_CONTAINER" \
+          tar -xOf "$RUNNER_TEMP/history.tar" ./history.dump | docker exec -i "$POSTGRES_CONTAINER" \
             pg_restore -U api_runner --exit-on-error --no-owner --no-privileges -d fixmyblock_history
           docker exec "$POSTGRES_CONTAINER" psql -U api_runner -d fixmyblock_history \
             -v ON_ERROR_STOP=1 -c 'ANALYZE service_requests; ANALYZE routing;'
