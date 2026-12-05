@@ -25,7 +25,7 @@ LABEL_FIELDS = (
 SCENE_FIELDS = ("photo_id", "group_id")
 PHOTO_ID = re.compile(r"FMB-[0-9]{3,}")
 PHOTO_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
-CONTRIBUTOR_ALIAS = re.compile(r"[^\W\d_][^\W\d_’'-]*")
+CONTRIBUTOR_ALIAS = re.compile(r"[^\W\d_][\w’'-]*")
 BLOCK_LABEL = re.compile(r"[^,\r\n]+, [0-9]{1,5} block")
 SCENE_ID = re.compile(r"scene-[0-9]{3,}")
 
