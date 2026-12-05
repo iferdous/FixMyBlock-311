@@ -87,6 +87,9 @@ def test_publish_checks_the_artifacts_and_binds_clean_copies(prepared, tmp_path)
 def test_rejects_withdrawal_and_approval_of_duplicate_bytes(prepared):
     collection, clean, review, *_ = prepared
     rows = read_rows(review, REVIEW_FIELDS)
+    write_csv(review, REVIEW_FIELDS, rows[1:])
+    with pytest.raises(ValueError, match="active opt-in"):
+        inspect_clean(collection, clean, review)
     rows[0]["permission"] = "withdrawn"
     write_csv(review, REVIEW_FIELDS, rows)
     with pytest.raises(ValueError, match="active opt-in"):
@@ -116,6 +119,12 @@ def test_records_low_agreement_and_rejects_stale_privacy_review(prepared, tmp_pa
     assert (result["agreed"], result["target_met"]) == (26, False)
     bundle = tmp_path / "locked"
     with pytest.raises(ValueError, match="Independent agreement is 26/30"):
+        publish_collection(*prepared, bundle)
+    assert not bundle.exists()
+
+    altered = original[0] | {"sha256": "0" * 64}
+    write_csv(answers, AGREEMENT_FIELDS, [altered, *original[1:]])
+    with pytest.raises(ValueError, match="different clean copy"):
         publish_collection(*prepared, bundle)
     assert not bundle.exists()
 
