@@ -1,0 +1,67 @@
+name: Stage 4 photo candidates
+
+on:
+  workflow_dispatch:
+    inputs:
+      recipient:
+        description: Public age recipient for the SSK reviewers
+        type: string
+        required: true
+      limit:
+        description: Maximum candidates per category
+        type: number
+        default: 24
+      offset:
+        description: Skip this many ranked candidates per category
+        type: number
+        default: 0
+
+permissions:
+  contents: read
+
+jobs:
+  collect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Install locked collector dependencies
+        run: |
+          awk '/^(httpx|pillow)==/' requirements.txt > "$RUNNER_TEMP/photo-requirements.txt"
+          python -m pip install -c requirements.txt -r "$RUNNER_TEMP/photo-requirements.txt"
+      - name: Install verified age binary
+        run: |
+          archive="$RUNNER_TEMP/age-v1.4.0-linux-amd64.tar.gz"
+          curl --fail --silent --show-error --location \
+            https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz \
+            --output "$archive"
+          printf '%s  %s\n' '63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd' "$archive" \
+            | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          printf '%s\n' "$RUNNER_TEMP/age" >> "$GITHUB_PATH"
+      - name: Collect and encrypt candidate images for SSK review
+        env:
+          RECIPIENT: ${{ inputs.recipient }}
+          LIMIT: ${{ inputs.limit }}
+          OFFSET: ${{ inputs.offset }}
+        run: |
+          umask 077
+          private="$RUNNER_TEMP/photo-candidates"
+          transfer="$RUNNER_TEMP/photo-candidates-transfer"
+          mkdir "$transfer"
+          printf '%s' 'recipient check' | age --encrypt --recipient "$RECIPIENT" > /dev/null
+          python -m ml.commons_photos --output "$private" --limit "$LIMIT" --offset "$OFFSET"
+          tar -C "$private" -cf - . | age --encrypt --recipient "$RECIPIENT" \
+            -o "$transfer/photo-candidates.tar.age"
+          cd "$transfer"
+          sha256sum photo-candidates.tar.age > photo-candidates.tar.age.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: encrypted-photo-candidates
+          path: ${{ runner.temp }}/photo-candidates-transfer/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
