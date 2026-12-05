@@ -3,9 +3,10 @@
 import hashlib
 
 import pytest
+from PIL import Image
 
 from ml.categories import PHOTO_CATEGORIES
-from ml.freeze_public import freeze
+from ml.freeze_public import freeze, redact_copy
 
 
 class FixtureSource:
@@ -82,3 +83,16 @@ def test_freeze_rejects_changed_source(tmp_path, review, change, match):
     review["accepted"][0].update(change)
     with pytest.raises(ValueError, match=match):
         freeze(FixtureSource(), review, tmp_path)
+
+
+def test_redaction_replaces_reviewed_pixels_and_changes_the_file_hash(tmp_path):
+    path = tmp_path / "fixture.jpg"
+    Image.new("RGB", (128, 128), "white").save(path)
+    original = hashlib.sha256(path.read_bytes()).hexdigest()
+    digest = redact_copy(path, [[10, 10, 90, 90]])
+    assert digest != original
+    with Image.open(path) as photo:
+        assert photo.getpixel((50, 50)) == (0, 0, 0)
+        assert photo.getpixel((110, 110)) == (255, 255, 255)
+    with pytest.raises(ValueError, match="outside"):
+        redact_copy(path, [[0, 0, 150, 100]])

@@ -9,6 +9,7 @@ from pathlib import Path
 from ml.public_manifest import read_public_manifest
 
 FIELDS = ("photo_id", "decision", "evidence")
+FIELDS_WITH_REDACTIONS = (*FIELDS, "redactions")
 
 
 def compile_review(catalogues: list[Path], decisions: Path) -> dict:
@@ -28,7 +29,7 @@ def compile_review(catalogues: list[Path], decisions: Path) -> dict:
     approved_hashes = set()
     with decisions.open(encoding="utf-8", newline="") as source:
         reader = csv.DictReader(source, delimiter="\t", strict=True)
-        if tuple(reader.fieldnames or ()) != FIELDS:
+        if tuple(reader.fieldnames or ()) not in {FIELDS, FIELDS_WITH_REDACTIONS}:
             raise ValueError("Use the tab-delimited photo_id, decision, and evidence columns.")
         for line, row in enumerate(reader, 2):
             if None in row or any(value is None for value in row.values()):
@@ -50,20 +51,20 @@ def compile_review(catalogues: list[Path], decisions: Path) -> dict:
                     raise ValueError(f"Review line {line} repeats an approved source or copy.")
                 approved_assets.add(asset)
                 approved_hashes.add(digest)
-                review["accepted"].append(
-                    {
-                        key: photo[key]
-                        for key in (
-                            "photo_id",
-                            "category",
-                            "source_asset_id",
-                            "sha256",
-                            "licence_id",
-                            "original_download",
-                        )
-                    }
-                    | {"evidence": evidence}
-                )
+                approval = {
+                    key: photo[key]
+                    for key in (
+                        "photo_id",
+                        "category",
+                        "source_asset_id",
+                        "sha256",
+                        "licence_id",
+                        "original_download",
+                    )
+                } | {"evidence": evidence}
+                if redactions := row.get("redactions", "").strip():
+                    approval["redactions"] = json.loads(redactions)
+                review["accepted"].append(approval)
             else:
                 raise ValueError(f"Unknown review decision on line {line}.")
     return review

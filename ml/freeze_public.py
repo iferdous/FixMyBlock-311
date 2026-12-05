@@ -1,6 +1,7 @@
 """Rebuild a reviewed Commons subset off-Mac and verify it against the reviewed copies."""
 
 import argparse
+import hashlib
 import json
 from collections import Counter
 from datetime import datetime
@@ -8,10 +9,26 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import httpx
+from PIL import Image, ImageDraw
 
 from .categories import PHOTO_CATEGORIES
 from .commons_photos import AGENT, Commons, _write_csv, candidate
 from .public_manifest import PHOTO_ID, PUBLIC_FIELDS, read_public_manifest, verify_images
+
+
+def redact_copy(path: Path, boxes: list[list[int]]) -> str:
+    with Image.open(path) as source:
+        photo = source.convert("RGB")
+    drawing = ImageDraw.Draw(photo)
+    for box in boxes:
+        if len(box) != 4 or any(type(value) is not int for value in box):
+            raise ValueError("Use reviewed integer pixel coordinates for a redaction.")
+        left, top, right, bottom = box
+        if not (0 <= left < right < photo.width and 0 <= top < bottom < photo.height):
+            raise ValueError("A reviewed redaction is outside the source copy.")
+        drawing.rectangle(box, fill="black")
+    photo.save(path, format="JPEG", quality=92)
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def freeze(source: Commons, review: dict, output: Path) -> list[dict]:
@@ -52,6 +69,9 @@ def freeze(source: Commons, review: dict, output: Path) -> list[dict]:
         digest = source.photo(media_url, images / filename)
         if digest != entry["sha256"]:
             raise ValueError(f"{photo_id} source image changed since review.")
+        redactions = entry.get("redactions", [])
+        if redactions:
+            digest = redact_copy(images / filename, redactions)
         pool = "challenge" if entry["category"] == "unsupported" else "baseline"
         rows.append(
             item
@@ -62,7 +82,7 @@ def freeze(source: Commons, review: dict, output: Path) -> list[dict]:
                 "review_status": "accepted",
                 "licence_checked_at": reviewed_at,
                 "group_id": f"scene-{index:03}",
-                "privacy_review": "cleared",
+                "privacy_review": "redacted" if redactions else "cleared",
                 "sha256": digest,
                 "evidence": entry["evidence"],
             }
@@ -72,6 +92,9 @@ def freeze(source: Commons, review: dict, output: Path) -> list[dict]:
                 "photo_id": photo_id,
                 "source_title": item["title"],
                 "description": item["description"],
+                "original_sha1": item["original_sha1"],
+                "modifications": "rotated and resized, metadata removed"
+                + (", identifying region masked" if redactions else ""),
             }
         )
     rows.extend(
@@ -83,7 +106,7 @@ def freeze(source: Commons, review: dict, output: Path) -> list[dict]:
     _write_csv(
         output / "source-details.csv",
         private_provenance,
-        ("photo_id", "source_title", "description"),
+        ("photo_id", "source_title", "description", "original_sha1", "modifications"),
     )
     validated = read_public_manifest(manifest)
     verify_images(validated, images)
