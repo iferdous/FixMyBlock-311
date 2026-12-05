@@ -3,10 +3,12 @@
 import math
 from datetime import UTC, datetime, timedelta
 
+import psycopg
 import pytest
 from psycopg.types.json import Jsonb
 
-from app.history import History, HistorySnapshot
+from app.history import History, HistorySnapshot, HistoryUnavailable
+from pipeline import INGEST_LOCK
 from pipeline.seed_routing import seed_routes
 from scripts.build_median_table import index_names
 
@@ -14,12 +16,25 @@ AS_OF = datetime(2026, 11, 3, 8, tzinfo=UTC)
 NOW = datetime(2026, 12, 4, 19, tzinfo=UTC)
 CITY_HALL = (39.952257, -75.163341)
 SNAPSHOT = HistorySnapshot(1, NOW, AS_OF - timedelta(days=731), AS_OF, AS_OF)
+PLAN = {
+    "scope_start": "2024-11-01",
+    "created_end": "2026-11-04",
+    "source": {"latest_created": AS_OF.isoformat(), "latest_updated": AS_OF.isoformat()},
+}
 
 
 @pytest.fixture
 def history(postgis_conn):
     seed_routes(postgis_conn)
-    return History(SNAPSHOT)
+    insert_run(postgis_conn, NOW)
+    return History(HistorySnapshot.load(postgis_conn))
+
+
+def insert_run(db, finished_at, *, plan=PLAN):
+    db.execute(
+        "INSERT INTO ingest_runs (mode, source_url, plan, finished_at) VALUES (%s,%s,%s,%s)",
+        ("backfill", "fixture", Jsonb(plan), finished_at),
+    )
 
 
 def insert_case(
@@ -65,25 +80,40 @@ def test_missing_location_and_empty_coverage_are_distinct_from_zero_matches():
 
 @pytest.mark.integration
 def test_snapshot_uses_latest_complete_run_and_loaded_scope(postgis_conn):
-    plan = {
-        "scope_start": "2024-11-01",
-        "created_end": "2026-11-04",
-        "source": {"latest_created": AS_OF.isoformat(), "latest_updated": AS_OF.isoformat()},
-    }
-    query = "INSERT INTO ingest_runs (mode, source_url, plan, finished_at) VALUES (%s,%s,%s,%s)"
-    postgis_conn.execute(query, ("backfill", "fixture", Jsonb(plan), NOW))
-    postgis_conn.execute(query, ("refresh", "fixture", Jsonb(plan), None))
+    insert_run(postgis_conn, NOW)
     snapshot = HistorySnapshot.load(postgis_conn)
     assert snapshot.run_id == 1
     assert snapshot.as_of == AS_OF
     assert snapshot.ingested_at == NOW
     assert snapshot.coverage_start.isoformat() == "2024-11-01T00:00:00-04:00"
 
-    plan["created_end"] = "2026-10-01"
-    brief = NOW + timedelta(seconds=1)
-    postgis_conn.execute(query, ("backfill", "fixture", Jsonb(plan), brief))
+    insert_run(postgis_conn, NOW + timedelta(seconds=1), plan=PLAN | {"created_end": "2026-10-01"})
     snapshot = HistorySnapshot.load(postgis_conn)
     assert snapshot.as_of.isoformat() == "2026-09-30T23:59:59.999999-04:00"
+
+
+@pytest.mark.integration
+def test_history_rejects_partial_refresh_and_stale_snapshot(postgis_conn, history):
+    db = postgis_conn
+    cached = history.citywide_median(db, "pothole")
+
+    with psycopg.connect(db.info.dsn, autocommit=True) as writer:
+        writer.execute("SELECT pg_advisory_lock(%s)", (INGEST_LOCK,))
+        with pytest.raises(HistoryUnavailable, match="in progress"):
+            history.median_table(db)
+    insert_run(db, None)
+    insert_case(db, "partly-refreshed", lat=CITY_HALL[0], lon=CITY_HALL[1], age_days=2)
+    with pytest.raises(HistoryUnavailable, match="resume"):
+        HistorySnapshot.load(db)
+    with pytest.raises(HistoryUnavailable, match="resume"):
+        history.nearby_reports(db, *CITY_HALL, "pothole", reference_at=NOW)
+    assert history.citywide_median(db, "pothole") == cached
+
+    db.execute("UPDATE ingest_runs SET finished_at = now() WHERE finished_at IS NULL")
+    with pytest.raises(HistoryUnavailable, match="current 311 snapshot"):
+        history.median_wait_time(db, "pothole", "19143")
+    current = History(HistorySnapshot.load(db))
+    assert current.nearby_reports(db, *CITY_HALL, "pothole", reference_at=NOW)["total_count"] == 1
 
 
 @pytest.mark.integration

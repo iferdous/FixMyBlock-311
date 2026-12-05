@@ -15,11 +15,11 @@ from psycopg import sql
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from pipeline import INGEST_LOCK
 from pipeline.carto import Window
 from pipeline.records import Ticket
 
 DIRECTORY = Path(__file__).resolve().parent
-INGEST_LOCK = 3112026
 COLUMNS = tuple(field.name for field in fields(Ticket)) + ("source_row_hash",)
 COUNTERS = (
     "rows_fetched",

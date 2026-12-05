@@ -3,6 +3,7 @@
 import logging
 import math
 import re
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from threading import Lock
@@ -11,6 +12,8 @@ from zoneinfo import ZoneInfo
 
 import psycopg
 from psycopg.rows import dict_row
+
+from pipeline import INGEST_LOCK
 
 from .routing import RELATED_SUBTYPES
 
@@ -74,6 +77,32 @@ NEARBY_SQL = """
     LIMIT 20
 """
 
+COMPLETED_RUN = """
+    SELECT id, plan, finished_at FROM ingest_runs WHERE finished_at IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM ingest_runs WHERE finished_at IS NULL)
+    ORDER BY finished_at DESC, id DESC LIMIT 1
+"""
+
+
+class HistoryUnavailable(RuntimeError):
+    """The database cannot serve a coherent result for this snapshot."""
+
+
+@contextmanager
+def completed_read(conn: psycopg.Connection, *, run_id: int | None = None):
+    with conn.transaction(), conn.cursor(row_factory=dict_row) as cursor:
+        available = cursor.execute(
+            "SELECT pg_try_advisory_xact_lock_shared(%s) AS locked", (INGEST_LOCK,)
+        ).fetchone()["locked"]
+        if not available:
+            raise HistoryUnavailable("A 311 ingest is in progress.")
+        current = cursor.execute(COMPLETED_RUN).fetchone()
+        if current is None:
+            raise HistoryUnavailable("Complete or resume the 311 ingest before querying history.")
+        if run_id is not None and current["id"] != run_id:
+            raise HistoryUnavailable("Load the current 311 snapshot before querying history.")
+        yield cursor, current
+
 
 @dataclass(frozen=True)
 class HistorySnapshot:
@@ -87,26 +116,21 @@ class HistorySnapshot:
 
     @classmethod
     def load(cls, conn: psycopg.Connection):
-        with conn.cursor(row_factory=dict_row) as cursor:
-            row = cursor.execute(
-                """
-                SELECT id, plan, finished_at FROM ingest_runs WHERE finished_at IS NOT NULL
-                ORDER BY finished_at DESC, id DESC LIMIT 1
-                """
-            ).fetchone()
-        if row is None:
-            raise RuntimeError("Complete a 311 ingest before querying history.")
-        plan = row["plan"]
-        start = datetime.combine(date.fromisoformat(plan["scope_start"]), time.min, CITY_TIMEZONE)
-        end = datetime.combine(date.fromisoformat(plan["created_end"]), time.min, CITY_TIMEZONE)
-        source = plan["source"]
-        return cls(
-            row["id"],
-            row["finished_at"],
-            start,
-            min(datetime.fromisoformat(source["latest_created"]), end - timedelta(microseconds=1)),
-            datetime.fromisoformat(source["latest_updated"]),
-        )
+        with completed_read(conn) as (_, row):
+            plan = row["plan"]
+            start = datetime.combine(
+                date.fromisoformat(plan["scope_start"]), time.min, CITY_TIMEZONE
+            )
+            end = datetime.combine(date.fromisoformat(plan["created_end"]), time.min, CITY_TIMEZONE)
+            source = plan["source"]
+            latest_created = datetime.fromisoformat(source["latest_created"])
+            return cls(
+                row["id"],
+                row["finished_at"],
+                start,
+                min(latest_created, end - timedelta(microseconds=1)),
+                datetime.fromisoformat(source["latest_updated"]),
+            )
 
     def window(self, days: int, *, reference_at: datetime) -> dict:
         if not isinstance(days, int) or isinstance(days, bool) or not 1 <= days <= 3660:
@@ -160,7 +184,7 @@ class History:
         # The only optional SQL fragment is fixed; category and ZIP are bound parameters.
         zip_filter = " AND s.zip_code = %(zip)s" if zip_code is not None else ""
         start = perf_counter()
-        with conn.cursor(row_factory=dict_row) as cursor:
+        with completed_read(conn, run_id=self.snapshot.run_id) as (cursor, _):
             row = cursor.execute(
                 "SELECT "
                 + MEASURES
@@ -200,7 +224,7 @@ class History:
     def median_table(self, conn, window_days: int = DEFAULT_HISTORY_DAYS) -> dict:
         window = self._closure_window(window_days)
         # A single grouped query includes ZIP coverage, citywide fallback and the overall cohort.
-        with conn.cursor(row_factory=dict_row) as cursor:
+        with completed_read(conn, run_id=self.snapshot.run_id) as (cursor, _):
             rows = cursor.execute(
                 """
                 SELECT r.category_id, s.zip_code, GROUPING(s.zip_code) AS all_zips,
@@ -264,7 +288,7 @@ class History:
             return result | {"available": False, "reason": "outside_data_coverage"}
 
         related = RELATED_SUBTYPES.get(category, ())
-        with conn.cursor(row_factory=dict_row) as cursor:
+        with completed_read(conn, run_id=self.snapshot.run_id) as (cursor, _):
             rows = cursor.execute(
                 NEARBY_SQL,
                 {
