@@ -114,6 +114,13 @@ def test_refresh_refuses_an_earlier_watermark_even_on_the_same_day(field):
         refresh_plan(previous, regressed)
 
 
+def test_refresh_orders_repeated_dst_hour_by_instant():
+    older = snapshot(latest_created="2026-11-01T05:55:00Z", latest_updated="2026-11-01T05:55:00Z")
+    newer = snapshot(latest_created="2026-11-01T06:05:00Z", latest_updated="2026-11-01T06:05:00Z")
+    previous = backfill_plan(older, OCTOBER, NOVEMBER, 0)
+    assert refresh_plan(previous, newer)["source"] == newer
+
+
 def test_source_retries_rate_limit_and_falls_back_on_truncated_csv(monkeypatch):
     monkeypatch.setattr("pipeline.carto.time.sleep", lambda _: None)
     row = sample_row() | {WINDOW_COUNT: 1}

@@ -27,7 +27,11 @@ def refresh_plan(last_plan: dict, source: dict) -> dict:
     last_updated = source_timestamp(last_plan["source"]["latest_updated"])
     newest_created_day = newest_created.date()
     created_end = newest_created_day + ONE_DAY
-    if created_end < last_end or newest_created < last_created or newest_updated < last_updated:
+    if (
+        created_end < last_end
+        or newest_created.timestamp() < last_created.timestamp()
+        or newest_updated.timestamp() < last_updated.timestamp()
+    ):
         raise ValueError(
             "CARTO's freshness moved backwards. Verify the publisher before refreshing."
         )
