@@ -54,10 +54,43 @@ the refresh scope of a long-lived database.
 
 Receipts count requests read and rows loaded by pass. Replay counts can include the same case
 multiple times. Use `database_scope.rows_in_scope` for the distinct stored case count, and
-`database_scope.no_location` for the share eligible for nearby queries. The public GitHub
+`database_scope.no_location` for the number without a usable point. The public GitHub
 benchmark uploads aggregate receipts only.
 
 For the local unit checks, run `python -m pytest -q`. Real PostGIS tests execute against a
 database ending in `_test` via `TEST_DATABASE_URL` and the integration marker. The PostGIS
 workflow runs those tests on a disposable Ubuntu runner and can be manually dispatched for the
 October validation window.
+
+## Off-Mac benchmark
+
+The disposable runner used Postgres 16.16 and PostGIS 3.7.0. October totals matched an independent
+CARTO aggregate. [Ingest receipts](measurements/ingest-311.json) · [Benchmark workflow](https://github.com/iferdous/FixMyBlock-311/actions/runs/47457206528)
+
+| Run | Measured wall time | Result |
+| --- | ---: | --- |
+| October 2026 backfill and 14-day recheck | 45.05 s | 32,846 requests in the initial pass, 20,976 filtered as information, 11,870 stored, zero rejects |
+| Repeat October backfill | 30.53 s | 0 inserts, 0 updates, 11,870 unchanged |
+| Incremental refresh | 59.47 s | 679 new tickets, 0 updates, 12,549 tickets through November 3 |
+
+The October table contained 141 cases without coordinates (1.19%) and 149 without a usable ZIP
+(1.26%). The refresh ran against the same source snapshot, so the integration test supplies the
+separate proof that an already-loaded case can change status and an older source version cannot
+overwrite it. [PostGIS integration run](https://github.com/iferdous/FixMyBlock-311/actions/runs/47457190022)
+
+## History scope decision
+
+| Scope | Source requests | Candidate tickets after the information filter |
+| --- | ---: | ---: |
+| Two years through November 3, 2026 | 1,004,497 | 425,347 |
+| Published coverage from December 8, 2014 | 5,902,272 | 2,492,185 |
+
+Recommend two years of case-level data for the initial closure and nearby features. The full
+source audit already supports historical volume comparisons, and an older backfill can be
+added when there is a specific use for those rows. The one-day query protocol implies roughly
+12 minutes of request spacing for two years and 72 minutes for published history. Actual
+long-run timing depends on the source and database. [Source scope counts](measurements/carto-source-audit.json)
+
+The benchmark database was temporary. The Stage 1 checkpoint for a persistent case-history
+database requires an approved destination and backfill there. Scheduled deployment and ongoing
+alerts belong to Stage 12.

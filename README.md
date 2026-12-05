@@ -3,7 +3,7 @@
 A photo-first guide to the right Philly311 category, historical closure times in your ZIP, and similar
 public reports nearby.
 
-**Status** · Stage 0 scaffold. The feature implementation and measurements start in later stages.
+**Status** · Stage 1 ingest and refresh verified on an off-Mac PostGIS benchmark. Persistent history awaits the database destination decision.
 
 A resident photographs a vehicle on Woodland Avenue and confirms **Abandoned Vehicle** from the
 suggestions. FixMyBlock shows the route to the Philadelphia Police Department, the median time to
@@ -90,4 +90,4 @@ processing if a remote database copy is approved. A separate machine with access
 the option for SSK-only persistence. Docker Desktop on the Mac requires an active daemon and
 its VM disk location would need to be checked before using it.
 
-See the [architecture and directory overview](docs/architecture.md).
+See the [architecture and directory overview](docs/architecture.md) and the [311 ingest runbook and benchmark](docs/311-ingest.md).
