@@ -9,7 +9,8 @@ from PIL import Image
 from ml.commons_photos import Commons, candidate
 
 
-def test_single_frame_jpeg_is_normalized_and_keeps_no_exif(tmp_path, monkeypatch):
+@pytest.mark.parametrize("host", ["upload.wikimedia.org", "thumb.wikimedia.org"])
+def test_single_frame_jpeg_is_normalized_and_keeps_no_exif(tmp_path, monkeypatch, host):
     monkeypatch.setattr("ml.commons_photos.time.sleep", lambda _: None)
     raw = BytesIO()
     exif = Image.Exif()
@@ -20,7 +21,7 @@ def test_single_frame_jpeg_is_normalized_and_keeps_no_exif(tmp_path, monkeypatch
     ) as client:
         provider = Commons(client)
         output = tmp_path / "copy.jpg"
-        url = "https://upload.wikimedia.org/test.jpg"
+        url = f"https://{host}/test.jpg"
         assert provider.photo(url, output) == provider.photo(url, tmp_path / "replay.jpg")
         with Image.open(output) as result:
             assert result.size == (40, 80)

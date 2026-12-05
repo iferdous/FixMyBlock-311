@@ -21,6 +21,7 @@ API = "https://commons.wikimedia.org/w/api.php"
 AGENT = "FixMyBlock/0.1 (https://github.com/iferdous/FixMyBlock-311; public photo evaluation)"
 MAX_BYTES = 25_000_000
 MAX_PIXELS = 60_000_000
+MEDIA_HOSTS = {"upload.wikimedia.org", "thumb.wikimedia.org"}
 LICENCES = {path.rstrip("/"): key for key, path in LICENCE_PATHS.items()}
 DISCOVERY = {
     "pothole": ("Potholes",),
@@ -94,7 +95,7 @@ class Commons:
 
     def photo(self, url: str, destination: Path) -> str:
         parsed = urlsplit(url)
-        if parsed.scheme != "https" or parsed.netloc != "upload.wikimedia.org":
+        if parsed.scheme != "https" or parsed.netloc not in MEDIA_HOSTS:
             raise ValueError("Unexpected Wikimedia media host.")
         content = self._download(url)
         with Image.open(BytesIO(content)) as source:
