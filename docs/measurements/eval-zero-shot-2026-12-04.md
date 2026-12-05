@@ -2,7 +2,12 @@
 
 Measured 2026-12-04 with `ViT-B-32` and `laion2b_s34b_b79k` using prompts `v1`.
 
-The baseline contains **60 manually reviewed photos** from 60 scenes. The source counts and exact checkpoint are in the JSON receipt.
+The baseline contains **60 Wikimedia Commons photos** from 60 scenes, ten per
+category. Codex completed a visual review against the project label guide and
+recorded the evidence before scoring. The private manifest preserves each file's
+credit and checked licence. Four photographs have masked identifying regions.
+The [JSON receipt](eval-zero-shot-2026-12-04.json) records the exact checkpoint
+and cohort hashes. [Hosted evaluation](https://github.com/iferdous/FixMyBlock-311/actions/runs/47475920921)
 
 | Method | Top-1 | Top-3 |
 | --- | ---: | ---: |
@@ -33,17 +38,42 @@ Rows are actual categories. Columns are Top-1 predictions.
 | Street Light Outage | 0 | 0 | 0 | 0 | 10 | 0 |
 | Dangerous Sidewalk | 0 | 0 | 0 | 0 | 0 | 10 |
 
-## Most frequent ensemble errors
+## Visual review of the two Top-1 errors
 
-- Illegal Dumping → Abandoned Vehicle (1)
-- Pothole Repair → Dangerous Sidewalk (1)
+- **Pothole → dangerous sidewalk.** The close crop shows a rubble-filled road cavity
+  and broad, fractured paving. There is little visual indication of a travel lane
+  or curb, which helps explain the sidewalk prediction. The source describes the
+  photographed surface as part of the street.
+- **Illegal dumping → abandoned vehicle.** Vehicle parts and exposed wiring
+  dominate the photograph. The land manager describes illegal dumping on public
+  land. The photo shows separated debris in an outdoor clearing.
+
+Both methods made the same two Top-1 mistakes and ranked the true category
+second in each case. The ensemble assigned a 0.991 match score to abandoned
+vehicle in the dumping photo.
 
 ## Unsupported controls
 
 The ensemble forced a supported label for each of 6 unsupported controls (Street Light Outage 3, Dangerous Sidewalk 3). These results are outside the accuracy denominator.
 
+Five of the six controls received an ensemble Top-1 match score of at least
+0.87. The control results expose how often a high relative score can accompany
+a forced label on examples outside the supported set.
+
 ## CPU latency
 
 On x86_64 Linux with 2 Torch threads, checkpoint verification and model load took 1.86 s. First-photo inference took 65.0 ms. After prompt encoding, image preparation, encoding, and ensemble ranking averaged 55.3 ms per photo, with p95 61.4 ms (n=66).
 
-The samples are a small selected public cohort. The scores depend on the candidate labels and should be displayed as uncalibrated match scores.
+## Stage 6 decision
+
+Keep the frozen ensemble as the reference. It cleared the Stage 4 targets of
+60% Top-1 and 80% Top-3, and the single-prompt run tied it on this cohort.
+The first and final runs returned identical aggregate results after a privacy
+mask correction. [First run](https://github.com/iferdous/FixMyBlock-311/actions/runs/47475732101)
+
+This was a small, curated public cohort with one visual reviewer. The streetlight
+examples primarily show damaged fixtures. Capture and operating conditions in
+Philadelphia reports may be different, and overlap with CLIP's pretraining data
+is unknown. A held-out cohort with harder and unsupported inputs gives Stage 6 a
+stronger basis for judging a change in model size, fine-tuning, or abstention.
+Display classifier outputs as uncalibrated match scores.
