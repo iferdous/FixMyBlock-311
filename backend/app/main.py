@@ -8,11 +8,12 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.datastructures import Headers
 
 from .classify import MODEL_VERSION, Classifier, build_suggestions, load_classifier
 from .config import Settings
 from .database import CACHE_SECONDS, Database
-from .errors import ApiError, install_error_handlers
+from .errors import ApiError, error_response, install_error_handlers
 from .limits import SlidingWindow
 from .routing import resident_routes
 from .schemas import (
@@ -77,6 +78,21 @@ def category_route(request: Request, category: str):
     return routes[category]
 
 
+class ApiCORSMiddleware(CORSMiddleware):
+    def preflight_response(self, request_headers: Headers) -> Response:
+        response = super().preflight_response(request_headers)
+        if response.status_code == 200:
+            return response
+        headers = {
+            name: value
+            for name, value in response.headers.items()
+            if name not in {"content-length", "content-type"}
+        }
+        return error_response(
+            400, "CORS_NOT_ALLOWED", "This browser request is not allowed.", headers
+        )
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings if settings is not None else Settings()
     classify_limit = SlidingWindow(30)
@@ -108,7 +124,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     install_error_handlers(app)
     app.add_middleware(
-        CORSMiddleware,
+        ApiCORSMiddleware,
         allow_origins=list(settings.allowed_origins),
         allow_methods=["GET", "POST"],
         allow_headers=["Content-Type"],

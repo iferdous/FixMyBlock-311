@@ -188,4 +188,5 @@ def test_cors_only_allows_the_configured_frontend(client):
     assert allowed.headers["Access-Control-Allow-Origin"] == "http://localhost:5173"
     denied = client.options("/classify", headers=headers | {"Origin": "https://foreign.example"})
     assert denied.status_code == 400
+    assert denied.json()["code"] == "CORS_NOT_ALLOWED"
     assert "Access-Control-Allow-Origin" not in denied.headers
