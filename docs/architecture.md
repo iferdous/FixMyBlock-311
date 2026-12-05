@@ -1,0 +1,26 @@
+# Architecture
+
+The Stage 0 scaffold establishes the repository boundaries and checks the FastAPI and React
+entry points. The following data flows describe the planned application.
+
+```mermaid
+flowchart LR
+    Carto[Philadelphia CARTO] --> Ingest[311 ingest and refresh]
+    Ingest --> DB[(Postgres and PostGIS)]
+    Phone[Resident photo] --> React[React]
+    React --> API[FastAPI]
+    API --> Model[OpenCLIP category suggestions]
+    API --> DB
+    React --> City[Official Philly311 reporting]
+```
+
+- `pipeline/` will audit, filter, and refresh city source data.
+- `ml/` will own the photo manifest, model evaluation, and optional training.
+- `backend/` will join a resident-confirmed category with historical and nearby reports.
+- `frontend/` will render the reporting guide and open the official city page.
+- `docs/measurements/` will hold reproducible, publishable summaries. Raw datasets, model
+  weights, and individual run artifacts belong in private storage on the SSK.
+
+PostGIS will represent location and calculate distances in metres. Closure summaries will state the
+request cohort, the data coverage date, and the number of eligible closed cases. The exact route
+taxonomy belongs to the 311 data and official guidance. The photo model supplies suggestions.

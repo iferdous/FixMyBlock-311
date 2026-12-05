@@ -1,0 +1,1 @@
+-- Stage 1 defines the PostGIS schema after verifying the source fields.
