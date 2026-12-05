@@ -96,11 +96,13 @@ jobs:
             --output "$RUNNER_TEMP/history.tar.age"
           "$RUNNER_TEMP/age/age" -d -i "$RUNNER_TEMP/stage7-transfer.agekey" \
             -o "$RUNNER_TEMP/history.tar" "$RUNNER_TEMP/history.tar.age"
+          # The image preloads extensions into POSTGRES_DB. Restore into an empty database.
+          docker exec "$POSTGRES_CONTAINER" createdb -U api_runner --template=template0 fixmyblock_api
           tar -xOf "$RUNNER_TEMP/history.tar" ./history.dump | docker exec -i "$POSTGRES_CONTAINER" \
-            pg_restore -U api_runner --exit-on-error --no-owner --no-privileges -d fixmyblock_history
-          docker exec "$POSTGRES_CONTAINER" psql -U api_runner -d fixmyblock_history \
+            pg_restore -U api_runner --exit-on-error --no-owner --no-privileges -d fixmyblock_api
+          docker exec "$POSTGRES_CONTAINER" psql -U api_runner -d fixmyblock_api \
             -v ON_ERROR_STOP=1 -c 'ANALYZE service_requests; ANALYZE routing;'
-          point="$(docker exec "$POSTGRES_CONTAINER" psql -U api_runner -d fixmyblock_history \
+          point="$(docker exec "$POSTGRES_CONTAINER" psql -U api_runner -d fixmyblock_api \
             -v ON_ERROR_STOP=1 -Atq -F , -c "
               SELECT round(ST_Y(s.geom::geometry)::numeric, 3), round(ST_X(s.geom::geometry)::numeric, 3)
               FROM service_requests AS s JOIN routing AS r USING (service_name, service_type)
@@ -109,7 +111,7 @@ jobs:
               ORDER BY s.requested_datetime DESC, s.service_request_id LIMIT 1")"
           test -n "$point"
           printf 'STAGE7_NEARBY_POINT=%s\n' "$point" >> "$GITHUB_ENV"
-          printf '%s\n' 'DATABASE_URL=postgresql://api_runner:disposable-api-password@127.0.0.1:5432/fixmyblock_history' >> "$GITHUB_ENV"
+          printf '%s\n' 'DATABASE_URL=postgresql://api_runner:disposable-api-password@127.0.0.1:5432/fixmyblock_api' >> "$GITHUB_ENV"
 
       - name: Verify the live routes and measure end-to-end latency
         shell: bash
