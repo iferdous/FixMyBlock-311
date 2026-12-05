@@ -1,0 +1,89 @@
+name: Stage 4 zero-shot baseline
+
+on:
+  workflow_dispatch:
+    inputs:
+      recipient:
+        description: Public age recipient for the private SSK artifacts
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stage-4-zero-shot
+  cancel-in-progress: false
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Install the pinned CPU inference environment
+        run: |
+          python -m pip install --no-deps --constraint requirements.txt \
+            --index-url https://download.pytorch.org/whl/cpu torch torchvision
+          python -m pip install -r requirements.txt
+          python -m pip check
+      - name: Verify the pinned public checkpoint and transfer tool
+        run: |
+          archive="$RUNNER_TEMP/age-v1.4.0-linux-amd64.tar.gz"
+          curl --fail --silent --show-error --location \
+            https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz \
+            --output "$archive"
+          printf '%s  %s\n' '63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd' "$archive" \
+            | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          printf '%s\n' "$RUNNER_TEMP/age" >> "$GITHUB_PATH"
+          checkpoint="$RUNNER_TEMP/open_clip_model.safetensors"
+          curl --fail --silent --show-error --location --retry 2 \
+            https://huggingface.co/laion/CLIP-ViT-B-32-laion2B-s34B-b79K/resolve/1a25a446712ba5ee05982a381eed697ef9b435cf/open_clip_model.safetensors \
+            --output "$checkpoint"
+          printf '%s  %s\n' 'ac4f8c4b88af6d963118cbf40ad93176d092abbedfcb752601ae1866352656e6' "$checkpoint" \
+            | sha256sum --check
+      - name: Rebuild and verify the frozen reviewed cohort
+        env:
+          REVIEWED_COHORT: ${{ secrets.FIXMYBLOCK_STAGE4_REVIEW }}
+        run: |
+          umask 077
+          test -n "$REVIEWED_COHORT"
+          printf '%s' "$REVIEWED_COHORT" > "$RUNNER_TEMP/stage4-review.json"
+          python -m ml.freeze_public --review "$RUNNER_TEMP/stage4-review.json" \
+            --output "$RUNNER_TEMP/stage4-dataset"
+      - name: Measure the real zero-shot baseline and encrypt private results
+        env:
+          RECIPIENT: ${{ inputs.recipient }}
+        run: |
+          umask 077
+          images="$RUNNER_TEMP/stage4-dataset/images"
+          manifest="$RUNNER_TEMP/stage4-dataset/public_eval.csv"
+          aggregates="$RUNNER_TEMP/stage4-aggregates"
+          predictions="$RUNNER_TEMP/stage4-predictions"
+          transfer="$RUNNER_TEMP/stage4-transfer"
+          mkdir "$transfer"
+          printf '%s' 'recipient check' | age --encrypt --recipient "$RECIPIENT" > /dev/null
+          python -m ml.evaluate --manifest "$manifest" --images "$images" --prompts v1 \
+            --model ViT-B-32 --checkpoint "$RUNNER_TEMP/open_clip_model.safetensors" \
+            --output "$aggregates" --private-output "$predictions"
+          tar -C "$RUNNER_TEMP" -cf - stage4-review.json stage4-dataset stage4-predictions \
+            | age --encrypt --recipient "$RECIPIENT" -o "$transfer/stage4-private.tar.age"
+          cd "$transfer"
+          sha256sum stage4-private.tar.age > stage4-private.tar.age.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stage4-measurements
+          path: ${{ runner.temp }}/stage4-aggregates/
+          if-no-files-found: error
+          retention-days: 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stage4-private
+          path: ${{ runner.temp }}/stage4-transfer/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
