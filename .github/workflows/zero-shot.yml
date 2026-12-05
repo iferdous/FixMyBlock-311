@@ -11,6 +11,10 @@ on:
         description: Verify the real weights on a synthetic tensor without an evaluation cohort
         type: boolean
         default: false
+      review_asset:
+        description: Encrypted release asset ID with the approval and exact reviewed copies
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -20,7 +24,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  sealed-inputs:
+    if: ${{ !inputs.smoke_only }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/sealed-inputs.yml
+    with:
+      primary_asset: ${{ inputs.review_asset }}
+
   evaluate:
+    needs: sealed-inputs
+    if: ${{ !cancelled() && (inputs.smoke_only || needs.sealed-inputs.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -28,50 +42,49 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
-      - name: Install the pinned CPU inference environment
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ !inputs.smoke_only }}
+        with:
+          name: sealed-input-primary
+          path: ${{ runner.temp }}/stage4-sealed
+      - name: Verify the exact reviewed cohort before loading the model
+        if: ${{ !inputs.smoke_only }}
+        shell: bash
+        env:
+          COPIES_KEY: ${{ secrets.FIXMYBLOCK_STAGE4_COPIES_KEY }}
         run: |
-          python -m pip install --no-deps --constraint requirements.txt \
-            --index-url https://download.pytorch.org/whl/cpu torch torchvision
-          python -m pip install -r requirements.txt
-          python -m pip check
-      - name: Verify the pinned public checkpoint and transfer tool
-        run: |
+          umask 077
+          : "${COPIES_KEY:?Set the temporary decryption key for the review bundle.}"
+          python -m pip install -c requirements.txt httpx pillow
           archive="$RUNNER_TEMP/age-v1.4.0-linux-amd64.tar.gz"
-          curl --fail --silent --show-error --location \
+          curl --fail --silent --show-error --location --retry 2 \
             https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz \
             --output "$archive"
           printf '%s  %s\n' '63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd' "$archive" \
             | sha256sum --check
           tar -xzf "$archive" -C "$RUNNER_TEMP"
           printf '%s\n' "$RUNNER_TEMP/age" >> "$GITHUB_PATH"
+          printf '%s\n' "$COPIES_KEY" > "$RUNNER_TEMP/stage4-transfer.agekey"
+          mkdir "$RUNNER_TEMP/stage4-input"
+          "$RUNNER_TEMP/age/age" -d -i "$RUNNER_TEMP/stage4-transfer.agekey" \
+            "$RUNNER_TEMP/stage4-sealed/input.age" | tar -xf - -C "$RUNNER_TEMP/stage4-input"
+          cp "$RUNNER_TEMP/stage4-input/stage4-review.json" "$RUNNER_TEMP/stage4-review.json"
+          python -m ml.freeze_public --review "$RUNNER_TEMP/stage4-review.json" \
+            --copies "$RUNNER_TEMP/stage4-input/files" --output "$RUNNER_TEMP/stage4-dataset"
+      - name: Install the pinned CPU inference environment
+        run: |
+          python -m pip install --no-deps --constraint requirements.txt \
+            --index-url https://download.pytorch.org/whl/cpu torch torchvision
+          python -m pip install -r requirements.txt
+          python -m pip check
+      - name: Verify the pinned public checkpoint
+        run: |
           checkpoint="$RUNNER_TEMP/open_clip_model.safetensors"
           curl --fail --silent --show-error --location --retry 2 \
             https://huggingface.co/laion/CLIP-ViT-B-32-laion2B-s34B-b79K/resolve/1a25a446712ba5ee05982a381eed697ef9b435cf/open_clip_model.safetensors \
             --output "$checkpoint"
           printf '%s  %s\n' 'ac4f8c4b88af6d963118cbf40ad93176d092abbedfcb752601ae1866352656e6' "$checkpoint" \
             | sha256sum --check
-      - name: Rebuild and verify the frozen reviewed cohort
-        if: ${{ !inputs.smoke_only }}
-        env:
-          REVIEWED_COHORT: ${{ secrets.FIXMYBLOCK_STAGE4_REVIEW }}
-          COPIES_URL: ${{ secrets.FIXMYBLOCK_STAGE4_COPIES_URL }}
-          COPIES_KEY: ${{ secrets.FIXMYBLOCK_STAGE4_COPIES_KEY }}
-        run: |
-          umask 077
-          test -n "$REVIEWED_COHORT"
-          printf '%s' "$REVIEWED_COHORT" > "$RUNNER_TEMP/stage4-review.json"
-          copies_args=()
-          if test -n "$COPIES_URL"; then
-            printf '%s\n' "$COPIES_KEY" > "$RUNNER_TEMP/stage4-transfer.agekey"
-            curl --fail --silent --location "$COPIES_URL" \
-              --output "$RUNNER_TEMP/stage4-inbound.tar.age"
-            mkdir "$RUNNER_TEMP/stage4-reviewed-copies"
-            age --decrypt --identity "$RUNNER_TEMP/stage4-transfer.agekey" \
-              "$RUNNER_TEMP/stage4-inbound.tar.age" | tar -xf - -C "$RUNNER_TEMP/stage4-reviewed-copies"
-            copies_args=(--copies "$RUNNER_TEMP/stage4-reviewed-copies")
-          fi
-          python -m ml.freeze_public --review "$RUNNER_TEMP/stage4-review.json" \
-            --output "$RUNNER_TEMP/stage4-dataset" "${copies_args[@]}"
       - name: Measure the real zero-shot baseline and encrypt private results
         if: ${{ !inputs.smoke_only }}
         env:
