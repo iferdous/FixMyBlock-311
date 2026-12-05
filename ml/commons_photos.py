@@ -51,6 +51,31 @@ TITLE_HINTS = {
     "sidewalk": ("sidewalk", "pavement", "paving", "acera", "walkway"),
     "unsupported": ("parked", "streetlight", "street light"),
 }
+SECONDARY_DISCOVERY = {
+    "pothole": ("Potholes in the United States", "Potholes in the United Kingdom"),
+    "abandoned_vehicle": (
+        "Abandoned automobiles in the United States",
+        "Abandoned automobiles in the United Kingdom",
+        "Abandoned automobiles in France",
+    ),
+    "graffiti": ("Graffiti on street furniture", "Graffiti on buildings", "Tagging"),
+    "illegal_dumping": ("Fly-tipping in the United Kingdom", "Illegal dumping"),
+    "streetlight": ("Damaged street lights", "Damaged street lights in Czechia"),
+    "sidewalk": (
+        "Damaged sidewalks in the United States",
+        "Damaged sidewalks in Brazil",
+        "Plant roots damage in pavements",
+    ),
+    "unsupported": ("Speed bumps", "Roadworks in the United States", "Street lights at night"),
+}
+SECONDARY_SEARCH = {
+    "abandoned_vehicle": ('"abandoned car" street', '"abandoned vehicle" roadside'),
+    "graffiti": ('graffiti tag "utility box"', "graffiti tag sidewalk"),
+    "illegal_dumping": ('"fly tipping" roadside', '"illegal dumping" street waste'),
+    "streetlight": ('"damaged street lamp"', '"broken street light"', '"fallen street light"'),
+    "sidewalk": ('"damaged sidewalk" tree', '"broken sidewalk" curb'),
+    "unsupported": ('"parked cars" street', '"street lights" night'),
+}
 
 
 class Commons:
@@ -77,6 +102,10 @@ class Commons:
             cmlimit=160,
         )
         return [member["pageid"] for member in data["query"]["categorymembers"]]
+
+    def search(self, query: str) -> list[int]:
+        data = self.query(list="search", srnamespace=6, srlimit=32, srsearch=query)
+        return [member["pageid"] for member in data["query"]["search"]]
 
     def metadata(self, ids: list[int]) -> list[dict]:
         pages = []
@@ -215,21 +244,38 @@ def _write_csv(path: Path, rows: list[dict], fields: tuple[str, ...]) -> None:
 
 
 def collect(
-    source: Commons, output: Path, limit: int, offset: int, categories: set[str], batch: int
+    source: Commons,
+    output: Path,
+    limit: int,
+    offset: int,
+    categories: set[str],
+    batch: int,
+    *,
+    secondary: bool = False,
+    exclude: frozenset[str] = frozenset(),
 ) -> dict:
     images = output / "images"
     images.mkdir(parents=True)
     all_rows = []
     hashes = set()
-    chosen = set()
+    chosen = set(exclude)
     counts = {}
-    for index, (category, sources) in enumerate(DISCOVERY.items(), 1):
+    discovery = SECONDARY_DISCOVERY if secondary else DISCOVERY
+    for index, (category, sources) in enumerate(discovery.items(), 1):
         if category not in categories:
             continue
-        ids = list(dict.fromkeys(page_id for name in sources for page_id in source.category(name)))
+        file_ids = [page_id for name in sources for page_id in source.category(name)]
+        queries = SECONDARY_SEARCH.get(category, ()) if secondary else ()
+        file_ids.extend(page_id for query in queries for page_id in source.search(query))
+        ids = [page_id for page_id in dict.fromkeys(file_ids) if str(page_id) not in chosen]
+        priority = (
+            (lambda row: (*_priority(row)[:2], -int(row["source_asset_id"])))
+            if secondary
+            else _priority
+        )
         choices = sorted(
             filter(None, (candidate(page, category) for page in source.metadata(ids))),
-            key=_priority,
+            key=priority,
         )
         authors = Counter()
         failures = Counter()
@@ -300,15 +346,27 @@ def main() -> None:
     parser.add_argument("--limit", type=int, choices=range(1, 41), default=24, metavar="1–40")
     parser.add_argument("--offset", type=int, choices=range(100), default=0, metavar="0–99")
     parser.add_argument("--categories", default=",".join(DISCOVERY), help="Comma-separated IDs")
-    parser.add_argument("--batch", type=int, choices=range(10), default=0, metavar="0–9")
+    parser.add_argument("--batch", type=int, choices=range(100), default=0, metavar="0–99")
+    parser.add_argument("--secondary", action="store_true")
+    parser.add_argument("--exclude-assets", type=Path, help="File of held-out Commons page IDs")
     args = parser.parse_args()
     categories = set(args.categories.split(","))
     if categories - DISCOVERY.keys():
         parser.error("Use known photo category IDs.")
+    exclude = (
+        frozenset(args.exclude_assets.read_text().split()) if args.exclude_assets else frozenset()
+    )
     transport = httpx.HTTPTransport(retries=2)
     with httpx.Client(headers={"User-Agent": AGENT}, timeout=35, transport=transport) as client:
         counts = collect(
-            Commons(client), args.output, args.limit, args.offset, categories, args.batch
+            Commons(client),
+            args.output,
+            args.limit,
+            args.offset,
+            categories,
+            args.batch,
+            secondary=args.secondary,
+            exclude=exclude,
         )
     if not sum(counts.values()):
         parser.exit(1, "No images were available for review.\n")

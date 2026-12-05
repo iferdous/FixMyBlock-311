@@ -1,4 +1,4 @@
-name: Stage 4 photo candidates
+name: Public photo candidates
 
 on:
   workflow_dispatch:
@@ -23,6 +23,10 @@ on:
         description: Candidate batch number for assigning unique private IDs
         type: number
         default: 0
+      secondary:
+        description: Search alternate sources and exclude the sealed public baseline
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -57,14 +61,22 @@ jobs:
           OFFSET: ${{ inputs.offset }}
           CATEGORIES: ${{ inputs.categories }}
           BATCH: ${{ inputs.batch }}
+          SECONDARY: ${{ inputs.secondary }}
+          EXCLUDED_ASSETS: ${{ secrets.FIXMYBLOCK_HELDOUT_ASSETS }}
         run: |
           umask 077
           private="$RUNNER_TEMP/photo-candidates"
           transfer="$RUNNER_TEMP/photo-candidates-transfer"
           mkdir "$transfer"
           printf '%s' 'recipient check' | age --encrypt --recipient "$RECIPIENT" > /dev/null
+          options=()
+          if test "$SECONDARY" = true; then
+            test -n "$EXCLUDED_ASSETS"
+            printf '%s\n' "$EXCLUDED_ASSETS" > "$RUNNER_TEMP/heldout-assets.txt"
+            options=(--secondary --exclude-assets "$RUNNER_TEMP/heldout-assets.txt")
+          fi
           python -m ml.commons_photos --output "$private" --limit "$LIMIT" --offset "$OFFSET" \
-            --categories "$CATEGORIES" --batch "$BATCH"
+            --categories "$CATEGORIES" --batch "$BATCH" "${options[@]}"
           tar -C "$private" -cf - . | age --encrypt --recipient "$RECIPIENT" \
             -o "$transfer/photo-candidates.tar.age"
           cd "$transfer"
