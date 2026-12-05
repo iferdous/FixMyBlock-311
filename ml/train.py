@@ -27,6 +27,10 @@ def training_augmentation(size: tuple[int, int]):
     )
 
 
+def augment_photo(photo):
+    return training_augmentation((photo.height, photo.width))(photo)
+
+
 def probe_logits(features, weights):
     return F.linear(features, weights["weight"], weights["bias"])
 

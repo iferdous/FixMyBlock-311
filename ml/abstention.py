@@ -39,13 +39,13 @@ def rule_metrics(rows: list[dict], rule: dict) -> dict:
     }
 
 
-def choose_rule(rows: list[dict]) -> dict:
+def choose_rule(rows: list[dict], *, signals: tuple[str, ...] = EVIDENCE) -> dict:
     """On validation only, compare simple signals under a predeclared coverage floor."""
     confirmation = {"signal": None, "minimum": None}
     if not any(row["category"] == "unsupported" for row in rows):
         return confirmation
     results = []
-    for index, signal in enumerate(EVIDENCE):
+    for index, signal in enumerate(signals):
         for minimum in sorted({row[signal] for row in rows}):
             rule = {"signal": signal, "minimum": minimum}
             metrics = rule_metrics(rows, rule)
