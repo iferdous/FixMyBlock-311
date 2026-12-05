@@ -72,4 +72,5 @@ Tests stub OpenCLIP for upload, EXIF GPS, routing, rate-limit, and HTTP contract
 checks. The live workflow runs the real API on Linux with the restored PostGIS
 snapshot and on hosted Apple Silicon with the pinned CPU model. It stores
 aggregate receipts and uses the sealed history and reviewed demo from the SSK.
+[Measured results](measurements/api-benchmark-2026-12-05.md) ·
 [Hosted verification workflow](../.github/workflows/api-benchmark.yml)

@@ -130,7 +130,8 @@ The service returns three ranked routes from `POST /classify`. The
 `GET /nearby` and `GET /history` endpoints expose data coverage and sample
 counts alongside public reports and historical medians. The local OpenAPI
 interface is at [Swagger UI](http://127.0.0.1:8000/docs) when the server runs.
-[API contract and curl examples](docs/api.md)
+[API contract and curl examples](docs/api.md) ·
+[Backend measurements](docs/measurements/api-benchmark-2026-12-05.md)
 
 ## Field-photo collection
 
