@@ -9,8 +9,8 @@ independent reviews below.
 ## Target and coverage
 
 Collect **200 eligible photos** across the six frozen photo labels, with at
-least **20 per label**. Citywide eligibility still includes the two context-only
-routes from the [photo data plan](photo-data-plan.md). Three walks of 35 good
+least **20 per label**. The product keeps the two context-only routes available
+through resident input. See the [photo data plan](photo-data-plan.md). Three walks of 35 good
 photos yield 105. Plan for 95 contributor photos or extra walks if fewer arrive.
 
 | Label | Target |

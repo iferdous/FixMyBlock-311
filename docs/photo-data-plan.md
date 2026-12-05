@@ -70,8 +70,8 @@ python -m ml.photo_split verify "$NEW_SPLIT_BUNDLE"
 ```
 
 The output bundle contains train, validation, test, ambiguous rows, a scene manifest,
-and a counts-only receipt. New bundles lock the four photo manifests and the scene
-manifest with private SHA-256 hashes. For a justified removal, append the photo ID,
+and a counts-only receipt. New bundles lock the four photo manifests, the scene
+manifest, and the receipt with private SHA-256 hashes. For a justified removal, append the photo ID,
 reason, and date to the private `test-exclusions.csv`. The verifier checks the bundle
 and exclusion log and prints the remaining eligible test sample size. A new cohort
 needs a new version and a separately reported result. Keep Stage 4's public baseline
