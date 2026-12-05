@@ -7,6 +7,10 @@ on:
         description: Public age recipient for the private SSK artifacts
         type: string
         required: true
+      smoke_only:
+        description: Verify the real weights on a synthetic tensor without an evaluation cohort
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -47,6 +51,7 @@ jobs:
           printf '%s  %s\n' 'ac4f8c4b88af6d963118cbf40ad93176d092abbedfcb752601ae1866352656e6' "$checkpoint" \
             | sha256sum --check
       - name: Rebuild and verify the frozen reviewed cohort
+        if: ${{ !inputs.smoke_only }}
         env:
           REVIEWED_COHORT: ${{ secrets.FIXMYBLOCK_STAGE4_REVIEW }}
         run: |
@@ -56,6 +61,7 @@ jobs:
           python -m ml.freeze_public --review "$RUNNER_TEMP/stage4-review.json" \
             --output "$RUNNER_TEMP/stage4-dataset"
       - name: Measure the real zero-shot baseline and encrypt private results
+        if: ${{ !inputs.smoke_only }}
         env:
           RECIPIENT: ${{ inputs.recipient }}
         run: |
@@ -74,6 +80,11 @@ jobs:
             | age --encrypt --recipient "$RECIPIENT" -o "$transfer/stage4-private.tar.age"
           cd "$transfer"
           sha256sum stage4-private.tar.age > stage4-private.tar.age.sha256
+      - name: Check the real checkpoint on a synthetic tensor
+        if: inputs.smoke_only
+        run: |
+          python -m ml.clip_smoke --checkpoint "$RUNNER_TEMP/open_clip_model.safetensors" \
+            --output "$RUNNER_TEMP/stage4-aggregates/model-smoke.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: stage4-measurements
@@ -81,6 +92,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !inputs.smoke_only }}
         with:
           name: stage4-private
           path: ${{ runner.temp }}/stage4-transfer/
