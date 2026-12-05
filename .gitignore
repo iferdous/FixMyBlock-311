@@ -1,0 +1,29 @@
+# Local datasets, model artifacts, and scratch directories
+/data/
+/models/
+/runs/
+/cache/
+/tmp/
+/handoff/
+/.playwright-mcp/
+
+# Local environments and secrets
+.venv/
+.env
+.env.*
+!.env.example
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+.DS_Store
+
+# Database exports, weights, and frontend build output
+*.duckdb
+*.pt
+*.pth
+*.safetensors
+checkpoints/
+photos/raw/
+photos/private/
+dist/
