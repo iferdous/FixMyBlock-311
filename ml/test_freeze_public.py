@@ -72,6 +72,23 @@ def test_freeze_writes_approved_cohort_and_records_exclusions(tmp_path, review):
     assert final[0]["licence_id"] == "CC-BY-4.0"
 
 
+def test_freeze_can_use_exact_reviewed_copies_without_redownloading(tmp_path, review, monkeypatch):
+    source = FixtureSource()
+    copies = tmp_path / "copies"
+    copies.mkdir()
+    for entry in review["accepted"]:
+        photo_id, asset = entry["photo_id"], entry["source_asset_id"]
+        source.photo(f"https://upload.wikimedia.org/{asset}.jpg", copies / f"{photo_id}.jpg")
+
+    def unexpected_fetch(*_args):
+        raise AssertionError("The already-reviewed copies should be used directly.")
+
+    monkeypatch.setattr(source, "photo", unexpected_fetch)
+    rows = freeze(source, review, tmp_path / "frozen", copies=copies)
+    assert rows[0]["sha256"] == review["accepted"][0]["sha256"]
+    assert len(rows) == 56
+
+
 @pytest.mark.parametrize(
     "change, match",
     [
