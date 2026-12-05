@@ -6,8 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from psycopg.types.json import Jsonb
 
-from app.history import NEARBY_SQL, History, HistorySnapshot
-from app.routing import RELATED_SUBTYPES
+from app.history import History, HistorySnapshot
 from pipeline.seed_routing import seed_routes
 from scripts.build_median_table import index_names
 
@@ -134,7 +133,8 @@ def test_grouped_history_uses_both_dumping_subtypes_and_accepts_zero_days(postgi
 
 def longitude_at(metres):
     lat, lon = CITY_HALL
-    return lon + math.degrees(metres / (6_371_000 * math.cos(math.radians(lat))))
+    half_arc = math.sin(metres / (2 * 6_371_000))
+    return lon + math.degrees(2 * math.asin(half_arc / math.cos(math.radians(lat))))
 
 
 @pytest.mark.integration
@@ -168,21 +168,16 @@ def test_nearby_limit_and_index_eligibility(postgis_conn, history):
     assert (len(result["same_category"]), result["total_count"]) == (20, 25)
     assert result["same_category"][0]["service_request_id"] == "row-0"
 
-    related = RELATED_SUBTYPES["pothole"]
-    # On a 25-row fixture, make the planner demonstrate index eligibility; the live receipt
-    # reports the planner's natural choice on the restored history.
+    # A tiny sample can prefer a date index. Prove the partial GiST index supports the
+    # spatial predicate in isolation and check the full plan on the real restored snapshot.
     db.execute("SET enable_seqscan = off")
     plan = db.execute(
-        "EXPLAIN (FORMAT JSON) " + NEARBY_SQL,
-        {
-            "lat": CITY_HALL[0],
-            "lon": CITY_HALL[1],
-            "radius": 200,
-            "category": "pothole",
-            "related_names": [name for name, _ in related],
-            "related_types": [subtype for _, subtype in related],
-            "start": NOW - timedelta(days=90),
-            "end": AS_OF,
-        },
+        """
+        EXPLAIN (FORMAT JSON)
+        SELECT service_request_id FROM service_requests
+        WHERE geom IS NOT NULL
+          AND ST_DWithin(geom, ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography, 200)
+        """,
+        (CITY_HALL[1], CITY_HALL[0]),
     ).fetchone()
     assert "idx_service_requests_geom" in index_names(next(iter(plan.values()))[0]["Plan"])

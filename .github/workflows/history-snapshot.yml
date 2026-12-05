@@ -42,13 +42,22 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install pinned ingest dependencies and age
+        env:
+          RECIPIENT: ${{ inputs.recipient }}
         run: |
           awk '/^(httpx|psycopg|psycopg-binary|python-dotenv)==/' \
             requirements.txt > "$RUNNER_TEMP/snapshot-requirements.txt"
           python -m pip install -c requirements.txt -r "$RUNNER_TEMP/snapshot-requirements.txt"
-          sudo apt-get update -qq
-          sudo apt-get install -y age
-          age --version
+          archive="$RUNNER_TEMP/age-v1.4.0-linux-amd64.tar.gz"
+          curl --fail --silent --show-error --location \
+            https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz \
+            --output "$archive"
+          printf '%s  %s\n' '63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd' "$archive" \
+            | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          printf '%s\n' "$RUNNER_TEMP/age" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/age/age" --version
+          printf '%s\n' 'recipient check' | "$RUNNER_TEMP/age/age" -r "$RECIPIENT" > /dev/null
       - name: Load and refresh the two-year history
         run: |
           output="$RUNNER_TEMP/history-private"
@@ -77,6 +86,8 @@ jobs:
           source="$(docker exec "$POSTGRES_CONTAINER" psql -U snapshot_runner -Atqc "$check" fixmyblock_history)"
           restored="$(docker exec "$POSTGRES_CONTAINER" psql -U snapshot_runner -Atqc "$check" fixmyblock_restore)"
           test "$source" = "$restored"
+          docker exec "$POSTGRES_CONTAINER" psql -U snapshot_runner -v ON_ERROR_STOP=1 \
+            -c 'ANALYZE service_requests; ANALYZE routing;' fixmyblock_restore
           printf 'Restored counts (cases, routes, windows, finished runs): %s\n' "$restored"
           tar -C "$private" -cf - . | age --encrypt --recipient "$RECIPIENT" \
             -o "$encrypted/history.tar.age"
