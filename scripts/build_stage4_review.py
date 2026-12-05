@@ -41,8 +41,10 @@ def compile_review(catalogues: list[Path], decisions: Path) -> dict:
             seen.add(photo_id)
             if decision == "exclude":
                 review["excluded"][photo_id] = evidence
-            elif decision == "accept":
+            elif decision in {"accept", "control"}:
                 photo = photos[photo_id]
+                if decision == "control":
+                    photo = photo | {"category": "unsupported"}
                 asset, digest = photo["source_asset_id"], photo["sha256"]
                 if asset in approved_assets or digest in approved_hashes:
                     raise ValueError(f"Review line {line} repeats an approved source or copy.")
