@@ -1,0 +1,106 @@
+name: History snapshot
+
+on:
+  workflow_dispatch:
+    inputs:
+      recipient:
+        description: Public age recipient for the SSK snapshot
+        required: true
+        type: string
+      reference_at:
+        description: ISO timestamp for nearby report comparisons
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    services:
+      postgres:
+        image: postgis/postgis:16-3.7@sha256:81a9ca54f7679a22e18d5098f2bd87ff9985c2a67ac71630d2a2fa1ca1bf0e68
+        env:
+          POSTGRES_USER: snapshot_runner
+          POSTGRES_PASSWORD: disposable-snapshot-password
+          POSTGRES_DB: fixmyblock_history
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U snapshot_runner -d fixmyblock_history"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://snapshot_runner:disposable-snapshot-password@localhost:5432/fixmyblock_history
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Install pinned ingest dependencies and age
+        run: |
+          awk '/^(httpx|psycopg|psycopg-binary|python-dotenv)==/' \
+            requirements.txt > "$RUNNER_TEMP/snapshot-requirements.txt"
+          python -m pip install -c requirements.txt -r "$RUNNER_TEMP/snapshot-requirements.txt"
+          sudo apt-get update -qq
+          sudo apt-get install -y age
+          age --version
+      - name: Load and refresh the two-year history
+        run: |
+          output="$RUNNER_TEMP/history-private"
+          python -m pipeline.ingest_311 --start 2024-11-01 --output-dir "$output"
+          python -m pipeline.seed_routing
+          python -m pipeline.refresh_311 --output-dir "$output"
+      - name: Restore-test and encrypt the snapshot
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+          RECIPIENT: ${{ inputs.recipient }}
+        run: |
+          umask 077
+          private="$RUNNER_TEMP/history-private"
+          encrypted="$RUNNER_TEMP/history-encrypted"
+          mkdir -p "$encrypted"
+          docker exec "$POSTGRES_CONTAINER" pg_dump -U snapshot_runner -Fc --no-privileges \
+            -d fixmyblock_history > "$private/history.dump"
+          docker exec "$POSTGRES_CONTAINER" createdb -U snapshot_runner fixmyblock_restore
+          docker exec -i "$POSTGRES_CONTAINER" pg_restore -U snapshot_runner --exit-on-error \
+            --no-owner -d fixmyblock_restore < "$private/history.dump"
+
+          check="SELECT (SELECT count(*) FROM service_requests),
+                        (SELECT count(*) FROM routing),
+                        (SELECT count(*) FROM ingest_windows),
+                        (SELECT count(*) FROM ingest_runs WHERE finished_at IS NOT NULL);"
+          source="$(docker exec "$POSTGRES_CONTAINER" psql -U snapshot_runner -Atqc "$check" fixmyblock_history)"
+          restored="$(docker exec "$POSTGRES_CONTAINER" psql -U snapshot_runner -Atqc "$check" fixmyblock_restore)"
+          test "$source" = "$restored"
+          printf 'Restored counts (cases, routes, windows, finished runs): %s\n' "$restored"
+          tar -C "$private" -cf - . | age --encrypt --recipient "$RECIPIENT" \
+            -o "$encrypted/history.tar.age"
+          cd "$encrypted"
+          sha256sum history.tar.age > history.tar.age.sha256
+      - name: Transfer encrypted snapshot
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: encrypted-history-snapshot
+          path: ${{ runner.temp }}/history-encrypted/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+      - name: Measure the restored history queries
+        env:
+          REFERENCE_AT: ${{ inputs.reference_at }}
+        run: |
+          export DATABASE_URL="${DATABASE_URL%/*}/fixmyblock_restore"
+          python -m scripts.build_median_table --reference-at "$REFERENCE_AT" \
+            --revision "$GITHUB_SHA" --output-dir "$RUNNER_TEMP/history-aggregates"
+      - name: Transfer aggregate measurements
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: history-aggregate-receipts
+          path: ${{ runner.temp }}/history-aggregates/
+          if-no-files-found: error
+          retention-days: 3
