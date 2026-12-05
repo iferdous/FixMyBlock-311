@@ -1,0 +1,274 @@
+"""Collect bounded Wikimedia Commons photo candidates for private visual review."""
+
+import argparse
+import csv
+import hashlib
+import html
+import re
+import time
+from collections import Counter
+from datetime import UTC, datetime
+from io import BytesIO
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import httpx
+from PIL import Image, ImageDraw, ImageOps, UnidentifiedImageError
+
+from .public_manifest import LICENCE_PATHS, PUBLIC_FIELDS
+
+API = "https://commons.wikimedia.org/w/api.php"
+AGENT = "FixMyBlock/0.1 (https://github.com/iferdous/FixMyBlock-311; public photo evaluation)"
+MAX_BYTES = 25_000_000
+MAX_PIXELS = 60_000_000
+LICENCES = {path.rstrip("/"): key for key, path in LICENCE_PATHS.items()}
+DISCOVERY = {
+    "pothole": ("Potholes",),
+    "abandoned_vehicle": ("Abandoned automobiles", "Abandoned vehicles"),
+    "graffiti": ("Graffiti in Philadelphia", "Graffiti on utility boxes", "Tags (graffiti)"),
+    "illegal_dumping": ("Illegal dumping", "Fly-tipping in the United Kingdom"),
+    "streetlight": ("Damaged street lights", "Damaged street lights in Czechia"),
+    "sidewalk": (
+        "Damaged sidewalks",
+        "Damaged sidewalks in the United States",
+        "Damaged sidewalks in Brazil",
+    ),
+    "unsupported": ("Cars parked on streets", "Street lights in Philadelphia"),
+}
+TITLE_HINTS = {
+    "pothole": ("pothole",),
+    "abandoned_vehicle": ("abandon", "derelict", "discarded", "left"),
+    "graffiti": ("tag", "vandal", "graffiti"),
+    "illegal_dumping": ("fly tip", "dumping", "flytip", "dumped", "fly-tip"),
+    "streetlight": ("broken", "damaged", "fallen", "lampa", "lamp", "lucerna"),
+    "sidewalk": ("sidewalk", "pavement", "paving", "acera", "walkway"),
+    "unsupported": ("parked", "streetlight", "street light"),
+}
+
+
+class Commons:
+    def __init__(self, client: httpx.Client):
+        self.client = client
+
+    def query(self, **params) -> dict:
+        response = self.client.get(
+            API,
+            params={"action": "query", "format": "json", "formatversion": "2", **params},
+        )
+        response.raise_for_status()
+        data = response.json()
+        if "error" in data:
+            raise ValueError("Wikimedia rejected the metadata query.")
+        time.sleep(0.3)
+        return data
+
+    def category(self, name: str) -> list[int]:
+        data = self.query(
+            list="categorymembers",
+            cmtitle=f"Category:{name}",
+            cmtype="file",
+            cmlimit=160,
+        )
+        return [member["pageid"] for member in data["query"]["categorymembers"]]
+
+    def metadata(self, ids: list[int]) -> list[dict]:
+        pages = []
+        for start in range(0, len(ids), 35):
+            data = self.query(
+                prop="imageinfo",
+                pageids="|".join(map(str, ids[start : start + 35])),
+                iiprop="url|size|mime|sha1|extmetadata",
+                iiextmetadatafilter=(
+                    "LicenseUrl|Artist|Credit|ImageDescription|Restrictions|AttributionRequired"
+                ),
+            )
+            pages.extend(data["query"]["pages"])
+        return pages
+
+    def photo(self, url: str, destination: Path) -> str:
+        parsed = urlsplit(url)
+        if parsed.scheme != "https" or parsed.netloc != "upload.wikimedia.org":
+            raise ValueError("Unexpected Wikimedia media host.")
+        content = bytearray()
+        try:
+            with self.client.stream("GET", url) as response:
+                response.raise_for_status()
+                for block in response.iter_bytes(65_536):
+                    if len(content) + len(block) > MAX_BYTES:
+                        raise ValueError("Image exceeds the download limit.")
+                    content.extend(block)
+        finally:
+            time.sleep(0.25)
+        with Image.open(BytesIO(content)) as source:
+            if source.width * source.height > MAX_PIXELS or source.n_frames != 1:
+                raise ValueError("Image exceeds the pixel limit or is animated.")
+            photo = ImageOps.exif_transpose(source).convert("RGB")
+            photo.thumbnail((1280, 1280), Image.Resampling.LANCZOS)
+            photo.save(destination, format="JPEG", quality=92)
+        return hashlib.sha256(destination.read_bytes()).hexdigest()
+
+
+def _text(value: str) -> str:
+    return " ".join(html.unescape(re.sub(r"<[^>]*>", " ", value)).split())
+
+
+def candidate(page: dict, category: str) -> dict | None:
+    if not page.get("imageinfo"):
+        return None
+    info = page["imageinfo"][0]
+    attrs = info.get("extmetadata", {})
+
+    def value(field):
+        return attrs.get(field, {}).get("value", "")
+
+    licence = urlsplit(value("LicenseUrl").strip())
+    licence_id = LICENCES.get(licence.path.rstrip("/"))
+    author = _text(value("Artist"))
+    title = page["title"].removeprefix("File:")
+    if (
+        licence.hostname != "creativecommons.org"
+        or not licence_id
+        or not author
+        or _text(value("Restrictions"))
+        or info["mime"] not in {"image/jpeg", "image/png", "image/webp"}
+        or info["size"] > MAX_BYTES
+        or info["width"] * info["height"] > MAX_PIXELS
+        or min(info["width"], info["height"]) < 280
+    ):
+        return None
+    return {
+        "category": category,
+        "source_collection": "wikimedia_commons",
+        "source_page": info["descriptionurl"],
+        "source_asset_id": str(page["pageid"]),
+        "source_author": author,
+        "licence_id": licence_id,
+        "licence_url": f"https://creativecommons.org{LICENCE_PATHS[licence_id]}",
+        "title": title,
+        "description": _text(value("ImageDescription"))[:1000],
+        "original_sha1": info["sha1"],
+        "media_url": info["url"],
+    }
+
+
+def _priority(row: dict) -> tuple:
+    title = row["title"].casefold()
+    features = sum(word in title for word in TITLE_HINTS[row["category"]])
+    held = any(
+        word in title
+        for word in (
+            "wikimedia",
+            "junkyard",
+            "scrapyard",
+            "mural",
+            "flag",
+            "diagram",
+            "sign warning",
+        )
+    )
+    return held, -features, int(row["source_asset_id"])
+
+
+def _sheet(rows: list[dict], directory: Path, category: str) -> None:
+    cols, width, height, per_page = 4, 232, 193, 16
+    out = directory / "sheets"
+    out.mkdir(exist_ok=True)
+    for start in range(0, len(rows), per_page):
+        chunk = rows[start : start + per_page]
+        sheet = Image.new(
+            "RGB", (width * cols, height * ((len(chunk) + cols - 1) // cols)), "white"
+        )
+        labels = ImageDraw.Draw(sheet)
+        for offset, row in enumerate(chunk):
+            x, y = offset % cols * width, offset // cols * height
+            with Image.open(directory / "images" / row["filename"]) as photo:
+                preview = ImageOps.contain(photo, (width - 12, height - 23))
+                sheet.paste(preview, (x + (width - preview.width) // 2, y + 2))
+            labels.text((x + 6, y + height - 18), row["photo_id"], fill="black")
+        sheet.save(out / f"{category}-{start // per_page + 1}.jpg", quality=88)
+
+
+def _write_csv(path: Path, rows: list[dict], fields: tuple[str, ...]) -> None:
+    with path.open("w", encoding="utf-8", newline="") as dest:
+        writer = csv.DictWriter(dest, fields, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def collect(source: Commons, output: Path, limit: int, offset: int = 0) -> dict:
+    images = output / "images"
+    images.mkdir(parents=True)
+    all_rows = []
+    hashes = set()
+    chosen = set()
+    counts = {}
+    for index, (category, categories) in enumerate(DISCOVERY.items(), 1):
+        ids = list(
+            dict.fromkeys(page_id for name in categories for page_id in source.category(name))
+        )
+        choices = sorted(
+            filter(None, (candidate(page, category) for page in source.metadata(ids))),
+            key=_priority,
+        )
+        authors = Counter()
+        selected = []
+        for found in choices[offset:]:
+            if len(selected) == limit:
+                break
+            asset_id = found["source_asset_id"]
+            if asset_id in chosen or authors[found["source_author"]] >= 4:
+                continue
+            photo_id = f"PUB-{index * 1000 + offset + len(selected) + 1}"
+            filename = f"{photo_id}.jpg"
+            destination = images / filename
+            try:
+                digest = source.photo(found["media_url"], destination)
+            except (httpx.HTTPError, UnidentifiedImageError, ValueError, OSError):
+                destination.unlink(missing_ok=True)
+                continue
+            if digest in hashes:
+                destination.unlink()
+                continue
+            hashes.add(digest)
+            chosen.add(asset_id)
+            authors[found["source_author"]] += 1
+            selected.append(
+                found
+                | {
+                    "photo_id": photo_id,
+                    "filename": filename,
+                    "review_status": "candidate",
+                    "pool": "challenge" if category == "unsupported" else "baseline",
+                    "licence_checked_at": datetime.now(UTC).date().isoformat(),
+                    "sha256": digest,
+                }
+            )
+        _sheet(selected, output, category)
+        counts[category] = len(selected)
+        all_rows.extend(selected)
+    _write_csv(output / "candidates.csv", all_rows, PUBLIC_FIELDS)
+    _write_csv(
+        output / "source-details.csv",
+        all_rows,
+        ("photo_id", "title", "description", "original_sha1", "media_url"),
+    )
+    return counts
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--limit", type=int, choices=range(1, 41), default=24, metavar="1–40")
+    parser.add_argument("--offset", type=int, choices=range(100), default=0, metavar="0–99")
+    args = parser.parse_args()
+    transport = httpx.HTTPTransport(retries=2)
+    with httpx.Client(headers={"User-Agent": AGENT}, timeout=35, transport=transport) as client:
+        counts = collect(Commons(client), args.output, args.limit, args.offset)
+    for category, count in counts.items():
+        print(f"{category}: {count} candidates")
+    if not sum(counts.values()):
+        parser.exit(1, "No images were available for review.\n")
+
+
+if __name__ == "__main__":
+    main()
