@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+import hashlib
 import json
 import re
 from collections import Counter
@@ -156,12 +157,33 @@ def summarize(rows: list[dict[str, str]]) -> dict:
     }
 
 
+def verify_images(rows: list[dict[str, str]], directory: Path) -> None:
+    if not directory.is_dir():
+        raise ValueError("The directory of reviewed photo copies is missing.")
+    for row in rows:
+        if row["review_status"] != "accepted":
+            continue
+        image = directory / row["filename"]
+        if image.is_symlink() or not image.is_file():
+            raise ValueError(f"{row['photo_id']} is missing its own reviewed photo file.")
+        with image.open("rb") as source:
+            digest = hashlib.file_digest(source, "sha256").hexdigest()
+        if digest != row["sha256"]:
+            raise ValueError(f"{row['photo_id']} differs from its reviewed SHA-256.")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
+    parser.add_argument("--images", type=Path, help="Verify the SHA-256 of every accepted file")
     args = parser.parse_args()
     try:
-        print(json.dumps(summarize(read_public_manifest(args.manifest)), indent=2))
+        rows = read_public_manifest(args.manifest)
+        if args.images is not None:
+            verify_images(rows, args.images)
+        counts = summarize(rows)
+        counts["image_hashes_verified"] = args.images is not None
+        print(json.dumps(counts, indent=2))
     except (OSError, ValueError, csv.Error) as error:
         parser.exit(1, f"{error}\n")
 

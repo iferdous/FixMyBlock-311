@@ -1,10 +1,14 @@
 """Check the public baseline admission rules using synthetic provenance."""
 
+import hashlib
+import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
-from ml.public_manifest import PUBLIC_FIELDS, read_public_manifest, summarize
+from ml.public_manifest import PUBLIC_FIELDS, read_public_manifest, summarize, verify_images
 from ml.test_photo_manifest import write_csv
 
 TEMPLATE = Path(__file__).with_name("public_photo_template.csv")
@@ -93,3 +97,28 @@ def test_rejects_duplicate_assets_and_scenes_crossing_pools(tmp_path, other, mes
     manifest = write_csv(tmp_path / "public.csv", PUBLIC_FIELDS, [accepted(), other])
     with pytest.raises(ValueError, match=message):
         read_public_manifest(manifest)
+
+
+def test_cli_checks_only_the_admitted_reviewed_files(tmp_path):
+    copy = b"synthetic reviewed bytes"
+    row = accepted(sha256=hashlib.sha256(copy).hexdigest())
+    image = tmp_path / row["filename"]
+    image.write_bytes(copy)
+    pending = accepted(2, review_status="candidate")
+    manifest = write_csv(tmp_path / "public.csv", PUBLIC_FIELDS, [row, pending])
+    result = subprocess.run(
+        [sys.executable, "-m", "ml.public_manifest", str(manifest), "--images", str(tmp_path)],
+        cwd=TEMPLATE.parent.parent,
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    assert json.loads(result.stdout)["image_hashes_verified"] is True
+    assert "PUB-" not in result.stdout
+
+    image.write_bytes(b"replacement")
+    with pytest.raises(ValueError, match="differs from its reviewed SHA-256"):
+        verify_images([row], tmp_path)
+    image.rename(tmp_path / "replacement.jpg")
+    with pytest.raises(ValueError, match="missing"):
+        verify_images([row], tmp_path)
