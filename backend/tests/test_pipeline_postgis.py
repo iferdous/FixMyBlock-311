@@ -109,6 +109,8 @@ def test_resumed_run_and_stale_source_protection(postgis_conn, tmp_path):
     with pytest.raises(OSError, match="Synthetic interruption"):
         run_ingest(conn, source, run_id, "backfill", tmp_path)
     assert conn.execute("SELECT count(*) AS n FROM ingest_windows").fetchone()["n"] == 1
+    with pytest.raises(ValueError, match=f"Resume unfinished backfill run {run_id}"):
+        start_run(conn, "refresh", source, backfill_plan(SOURCE, START, END, 0))
 
     completed = run_ingest(conn, FixtureSource({}), run_id, "backfill", tmp_path)
     assert json.loads(completed.read_text())["windows_committed"] == 2

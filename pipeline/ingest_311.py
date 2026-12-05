@@ -97,6 +97,13 @@ def prepare_tickets(rows: list[dict]) -> tuple[list[Ticket], dict, list[tuple[st
 
 
 def start_run(conn: psycopg.Connection, mode: str, source: CartoSource, plan: dict) -> int:
+    pending = conn.execute(
+        "SELECT id, mode FROM ingest_runs WHERE finished_at IS NULL ORDER BY id LIMIT 1"
+    ).fetchone()
+    if pending:
+        raise ValueError(
+            f"Resume unfinished {pending['mode']} run {pending['id']} before starting a new run."
+        )
     row = conn.execute(
         "INSERT INTO ingest_runs (mode, source_url, plan) VALUES (%s, %s, %s) RETURNING id",
         (mode, source.url, Jsonb(plan)),
