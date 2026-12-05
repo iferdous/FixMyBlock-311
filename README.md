@@ -3,7 +3,7 @@
 A photo-first guide to the right Philly311 category, historical closure times in your ZIP, and similar
 public reports nearby.
 
-**Status** · Stage 1 ingest and refresh verified on an off-Mac PostGIS benchmark. Persistent history awaits the database destination decision.
+**Status** · Stage 2 closure history and nearby queries verified against a restored PostGIS snapshot. The encrypted archive lives on the SSK.
 
 A resident photographs a vehicle on Woodland Avenue and confirms **Abandoned Vehicle** from the
 suggestions. FixMyBlock shows the route to the Philadelphia Police Department, the median time to
@@ -85,9 +85,16 @@ Verified on native Apple Silicon on December 4, 2026.
 CI checks Python 3.11 and Node 24 on Ubuntu and macOS. Node 24 is the supported LTS line selected
 for this scaffold. [Node.js release schedule](https://nodejs.org/en/about/previous-releases)
 
-The Stage 1 PostGIS setup needs a compute and storage choice. Hosted PostGIS suits off-Mac data
-processing if a remote database copy is approved. A separate machine with access to the SSK is
-the option for SSK-only persistence. Docker Desktop on the Mac requires an active daemon and
-its VM disk location would need to be checked before using it.
+## Verified history
 
-See the [architecture and directory overview](docs/architecture.md) and the [311 ingest runbook and benchmark](docs/311-ingest.md).
+The initial snapshot contains **426,261 service tickets** and is current through
+**November 3, 2026**. The supported categories have **359 ZIP cohorts** with at least
+10 eligible closures. The median for potholes in ZIP 19143 is **24.14 days (n=328)**,
+compared with **12.04 days citywide (n=8,988)**. [Measured median table](docs/measurements/median-table.json)
+
+The snapshot was loaded and restored on a temporary Ubuntu runner. The SSK contains the
+encrypted archive and verified checksum. The public feed ends on the date above, so nearby
+results disclose the partial coverage whenever the requested date window extends past it.
+
+See the [architecture overview](docs/architecture.md), the [311 ingest runbook](docs/311-ingest.md),
+and the [history methodology and restore instructions](docs/311-history.md).

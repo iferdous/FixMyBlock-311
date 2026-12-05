@@ -133,3 +133,54 @@ WHERE requested_datetime >= '2024-11-04'
 GROUP BY 1, 2, 3, 4
 ORDER BY n DESC, service_name, service_type
 LIMIT 95;
+
+-- Stage 2 independent checks for the source snapshot through November 3, 2026.
+-- Only aggregate records leave CARTO. The benchmark compares these with restored PostGIS.
+
+-- Snapshot service case, closure, and rejection counts
+WITH recent AS (
+  SELECT * FROM public_cases_fc
+  WHERE requested_datetime >= TIMESTAMPTZ '2024-11-01T00:00:00-04:00'
+    AND requested_datetime < TIMESTAMPTZ '2026-11-04T00:00:00-05:00'
+), typed AS (
+  SELECT *,
+    coalesce(service_code='SR-IR01' OR service_name IN ('Information Request','Directory Assistance')
+      OR service_type IN ('Information Request','Directory Assistance - IR'),false) AS is_information,
+    coalesce(lat NOT BETWEEN 39.8 AND 40.2 OR lon NOT BETWEEN -75.35 AND -74.9,false) AS bad_coordinate
+  FROM recent
+)
+SELECT count(*) AS raw_rows, count(*) FILTER (WHERE is_information) AS information_requests,
+       count(*) FILTER (WHERE NOT is_information AND bad_coordinate) AS coordinate_rejects,
+       count(*) FILTER (WHERE NOT is_information AND NOT bad_coordinate) AS service_tickets,
+       count(*) FILTER (WHERE NOT is_information AND NOT bad_coordinate AND status='Closed') AS closed_tickets,
+       count(*) FILTER (WHERE NOT is_information AND NOT bad_coordinate AND status='Closed'
+         AND closed_datetime < requested_datetime) AS negative_closures
+FROM typed;
+
+-- Pothole closure times in 19143 and citywide on the same 730-day window
+WITH source AS (
+    SELECT zipcode, status, requested_datetime, closed_datetime
+    FROM public_cases_fc
+    WHERE service_name='Street Defect' AND service_type='Pothole Repair'
+      AND requested_datetime BETWEEN TIMESTAMPTZ '2026-11-03T07:46:45Z' - INTERVAL '17520 hours'
+      AND TIMESTAMPTZ '2026-11-03T07:46:45Z'
+), closed AS (
+    SELECT * FROM source WHERE status='Closed' AND closed_datetime BETWEEN requested_datetime
+      AND TIMESTAMPTZ '2026-11-03T09:01:19Z'
+)
+SELECT coalesce(zipcode,'citywide') AS scope, count(*) AS n,
+       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM closed_datetime-requested_datetime)/86400)::numeric,2) AS median_days
+FROM closed GROUP BY ROLLUP(zipcode)
+HAVING GROUPING(zipcode)=1 OR zipcode='19143' ORDER BY scope;
+
+-- Public intersection comparison for coverage-aware nearby defaults and alternatives
+WITH windows(radius_m, days) AS (VALUES (200,90),(500,90),(500,180)),
+point AS (SELECT ST_SetSRID(ST_MakePoint(-75.21898440902527,39.936370501200926),4326)::geography AS geom)
+SELECT radius_m, days, count(t.service_request_id) FILTER (WHERE t.service_type='Pothole Repair') AS same,
+count(t.service_request_id) FILTER (WHERE t.service_type IN ('Cave-In Repair','Depression','Ditch Repair')) AS related
+FROM windows CROSS JOIN point LEFT JOIN public_cases_fc t ON
+  t.service_name='Street Defect' AND t.requested_datetime BETWEEN
+  TIMESTAMPTZ '2026-12-04T20:00:00-06:00' - days * INTERVAL '24 hours'
+  AND TIMESTAMPTZ '2026-11-03T07:46:45Z'
+  AND ST_DWithin(t.the_geom::geography,point.geom,radius_m)
+GROUP BY radius_m,days ORDER BY radius_m,days;

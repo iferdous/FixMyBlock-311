@@ -91,6 +91,4 @@ added when there is a specific use for those rows. The one-day query protocol im
 12 minutes of request spacing for two years and 72 minutes for published history. Actual
 long-run timing depends on the source and database. [Source scope counts](measurements/carto-source-audit.json)
 
-The benchmark database was temporary. The Stage 1 checkpoint for a persistent case-history
-database requires an approved destination and backfill there. Scheduled deployment and ongoing
-alerts belong to Stage 12.
+Stage 2 completed the selected two-year backfill and refresh on an off-Mac runner. The SSK retains the encrypted archive of the restore-tested 426,261-ticket database. The one-month benchmark above remains recorded independently. Scheduled deployment and ongoing alerts belong to Stage 12. [History restore and measurements](311-history.md)
