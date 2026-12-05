@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS ingest_runs (
     started_at timestamptz NOT NULL DEFAULT now(),
     finished_at timestamptz                               -- Set after all planned windows commit
 );
+ALTER TABLE ingest_runs ADD COLUMN IF NOT EXISTS receipt jsonb;
 
 CREATE TABLE IF NOT EXISTS ingest_windows (
     run_id bigint NOT NULL REFERENCES ingest_runs (id),

@@ -24,6 +24,7 @@ from pipeline.store import (
     COUNTERS,
     DIRECTORY,
     commit_window,
+    finalize_run,
     ingest_connection,
     save_receipt,
     write_json,
@@ -172,11 +173,11 @@ def run_ingest(
                 f"retries={counts['http_retries']} rate_limits={counts['rate_limits']}",
                 flush=True,
             )
+        finalize_run(conn, run_id)
+        return save_receipt(conn, run_id, output)
     except (SourceError, psycopg.Error, OSError, KeyboardInterrupt):
         print(f"Run {run_id} is resumable from the last committed window.", flush=True)
         raise
-    conn.execute("UPDATE ingest_runs SET finished_at = now() WHERE id = %s", (run_id,))
-    return save_receipt(conn, run_id, output)
 
 
 def base_parser(description: str | None) -> argparse.ArgumentParser:

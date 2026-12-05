@@ -138,6 +138,19 @@ def test_provisional_routing_seeds_transactionally(postgis_conn):
     assert result == [{"category_id": "pothole"}]
 
 
+def test_completed_receipt_can_be_recreated_after_later_writes(postgis_conn, tmp_path):
+    conn = postgis_conn
+    first = ingest(conn, FixtureSource({START: [sample_row()]}), tmp_path / "initial")
+    second = ingest(conn, FixtureSource({START: [sample_row(101)]}), tmp_path / "initial")
+    assert first["database_scope"]["rows_in_scope"] == 1
+    assert second["database_scope"]["rows_in_scope"] == 2
+
+    reproduced = run_ingest(
+        conn, FixtureSource({}, fail_day=START), first["run_id"], "backfill", tmp_path / "copy"
+    )
+    assert reproduced.read_bytes() == (tmp_path / "initial" / reproduced.name).read_bytes()
+
+
 def test_reclassified_case_stays_out_until_a_newer_service_update(postgis_conn, tmp_path):
     db = postgis_conn
 

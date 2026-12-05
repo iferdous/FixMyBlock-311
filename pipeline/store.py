@@ -164,15 +164,17 @@ def write_json(path: Path, content: dict) -> None:
     os.replace(temporary, path)
 
 
-def save_receipt(conn: psycopg.Connection, run_id: int, output: Path) -> Path:
-    run = conn.execute("SELECT * FROM ingest_runs WHERE id = %s", (run_id,)).fetchone()
-    windows = conn.execute(
+def _read_journal(conn: psycopg.Connection, run_id: int) -> list[dict]:
+    return conn.execute(
         """
         SELECT kind, calendar_day, counts, rejects FROM ingest_windows WHERE run_id = %s
         ORDER BY CASE kind WHEN 'created' THEN 0 WHEN 'recheck' THEN 1 ELSE 2 END, calendar_day
         """,
         (run_id,),
     ).fetchall()
+
+
+def _aggregate_receipt(conn: psycopg.Connection, run: dict, windows: list[dict]) -> dict:
     totals = Counter(dict.fromkeys(COUNTERS, 0))
     by_pass = {}
     for window in windows:
@@ -180,16 +182,6 @@ def save_receipt(conn: psycopg.Connection, run_id: int, output: Path) -> Path:
         by_pass.setdefault(window["kind"], Counter(dict.fromkeys(COUNTERS, 0))).update(
             window["counts"]
         )
-
-    rejects_path = output / f"ingest-rejects-{run_id}.csv"
-    rejects_tmp = rejects_path.with_suffix(".tmp")
-    with rejects_tmp.open("w", encoding="utf-8", newline="") as dest:
-        writer = csv.writer(dest)
-        writer.writerow(("pass", "day", "service_request_id", "reason"))
-        for window in windows:
-            for reject in window["rejects"]:
-                writer.writerow((window["kind"], window["calendar_day"], *reject))
-    os.replace(rejects_tmp, rejects_path)
 
     plan = run["plan"]
     scope = (date.fromisoformat(plan["scope_start"]), date.fromisoformat(plan["created_end"]))
@@ -229,8 +221,8 @@ def save_receipt(conn: psycopg.Connection, run_id: int, output: Path) -> Path:
         + " GROUP BY 1 ORDER BY 1",
         scope,
     ).fetchall()
-    receipt = {
-        "run_id": run_id,
+    return {
+        "run_id": run["id"],
         "source": run["source_url"],
         "mode": run["mode"],
         "plan": plan,
@@ -249,6 +241,51 @@ def save_receipt(conn: psycopg.Connection, run_id: int, output: Path) -> Path:
         "status_values": statuses,
         "requested_years": years,
     }
+
+
+def finalize_run(conn: psycopg.Connection, run_id: int) -> None:
+    # Capture the database totals before a later run can change the same scope.
+    with conn.transaction():
+        run = conn.execute(
+            "UPDATE ingest_runs SET finished_at = now() WHERE id = %s RETURNING *", (run_id,)
+        ).fetchone()
+        receipt = _aggregate_receipt(conn, run, _read_journal(conn, run_id))
+        conn.execute(
+            "UPDATE ingest_runs SET receipt = %s WHERE id = %s",
+            (Jsonb(receipt, dumps=lambda value: json.dumps(value, default=str)), run_id),
+        )
+
+
+def save_receipt(conn: psycopg.Connection, run_id: int, output: Path) -> Path:
     path = output / f"ingest-311-{run_id}.json"
+    run = conn.execute("SELECT * FROM ingest_runs WHERE id = %s", (run_id,)).fetchone()
+    windows = _read_journal(conn, run_id)
+    receipt = run["receipt"]
+    if receipt is None:
+        # Older imports kept the original receipt outside PostgreSQL.
+        if path.is_file():
+            return path
+        later_writes = conn.execute(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM ingest_runs WHERE id > %s
+                  AND (finished_at IS NOT NULL OR id IN (SELECT run_id FROM ingest_windows))
+            ) AS changed
+            """,
+            (run_id,),
+        ).fetchone()["changed"]
+        if later_writes:
+            raise ValueError("Use the original audit receipt for this legacy 311 run.")
+        receipt = _aggregate_receipt(conn, run, windows)
+
+    rejects_path = output / f"ingest-rejects-{run_id}.csv"
+    rejects_tmp = rejects_path.with_suffix(".tmp")
+    with rejects_tmp.open("w", encoding="utf-8", newline="") as dest:
+        writer = csv.writer(dest)
+        writer.writerow(("pass", "day", "service_request_id", "reason"))
+        for window in windows:
+            for reject in window["rejects"]:
+                writer.writerow((window["kind"], window["calendar_day"], *reject))
+    os.replace(rejects_tmp, rejects_path)
     write_json(path, receipt)
     return path
