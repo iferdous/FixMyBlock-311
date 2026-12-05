@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import shutil
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
@@ -31,7 +32,9 @@ def redact_copy(path: Path, boxes: list[list[int]]) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def freeze(source: Commons, review: dict, output: Path) -> list[dict]:
+def freeze(
+    source: Commons, review: dict, output: Path, *, copies: Path | None = None
+) -> list[dict]:
     accepted = review["accepted"]
     reasons = review.get("excluded", {})
     if not isinstance(accepted, list) or not 50 <= len(accepted) <= 125:
@@ -65,8 +68,19 @@ def freeze(source: Commons, review: dict, output: Path) -> list[dict]:
         if item is None or item["licence_id"] != entry["licence_id"]:
             raise ValueError(f"{photo_id} no longer has its reviewed licence or source record.")
         filename = f"{photo_id}.jpg"
-        media_url = item["original_url"] if entry.get("original_download") else item["media_url"]
-        digest = source.photo(media_url, images / filename)
+        image = images / filename
+        if copies is None:
+            media_url = (
+                item["original_url"] if entry.get("original_download") else item["media_url"]
+            )
+            digest = source.photo(media_url, image)
+        else:
+            reviewed = copies / filename
+            if reviewed.is_symlink() or not reviewed.is_file():
+                raise ValueError(f"{photo_id} is missing from the reviewed copies.")
+            shutil.copyfile(reviewed, image)
+            with image.open("rb") as copied:
+                digest = hashlib.file_digest(copied, "sha256").hexdigest()
         if digest != entry["sha256"]:
             raise ValueError(f"{photo_id} source image changed since review.")
         redactions = entry.get("redactions", [])
@@ -117,13 +131,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--review", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--copies", type=Path, help="Directory of the exact reviewed copies")
     args = parser.parse_args()
     try:
         review = json.loads(args.review.read_text())
         with httpx.Client(
             headers={"User-Agent": AGENT}, timeout=40, transport=httpx.HTTPTransport(retries=2)
         ) as client:
-            rows = freeze(Commons(client), review, args.output)
+            rows = freeze(Commons(client), review, args.output, copies=args.copies)
     except httpx.HTTPError:
         parser.exit(1, "The reviewed sources could not be re-fetched. Check the publisher.\n")
     except (ValueError, KeyError, TypeError, OSError) as error:
