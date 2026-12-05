@@ -7,7 +7,7 @@ from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import fields
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import psycopg
@@ -27,6 +27,7 @@ COUNTERS = (
     "rows_updated",
     "rows_unchanged",
     "rows_skipped_info_requests",
+    "rows_removed_as_information",
     "rows_failed",
     "rows_without_location",
     "rows_without_zip",
@@ -74,7 +75,13 @@ def merge_tickets(conn: psycopg.Connection, tickets: list[Ticket]) -> tuple[int,
                 FROM incoming_tickets i LEFT JOIN service_requests s USING (service_request_id)
             ), written AS (
                 INSERT INTO service_requests ({columns})
-                SELECT {columns} FROM incoming_tickets
+                SELECT {columns} FROM incoming_tickets AS i
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM information_reclassifications AS excluded_info
+                    WHERE excluded_info.service_request_id = i.service_request_id
+                      AND (i.updated_datetime IS NULL
+                           OR i.updated_datetime <= excluded_info.updated_datetime)
+                )
                 ON CONFLICT (service_request_id) DO UPDATE
                 SET {assignments}, updated_at = now()
                 WHERE service_requests.source_row_hash <> EXCLUDED.source_row_hash
@@ -91,21 +98,59 @@ def merge_tickets(conn: psycopg.Connection, tickets: list[Ticket]) -> tuple[int,
     return counts["inserted"], counts["updated"]
 
 
+def remove_information_requests(
+    conn: psycopg.Connection, updates: list[tuple[str, datetime]]
+) -> int:
+    if not updates:
+        return 0
+    ids, versions = zip(*updates, strict=True)
+    return conn.execute(
+        """
+        WITH incoming AS (
+            SELECT * FROM unnest(%s::text[], %s::timestamptz[])
+                AS info(service_request_id, updated_datetime)
+        ), removed AS (
+            DELETE FROM service_requests AS s USING incoming AS i
+            WHERE i.service_request_id = s.service_request_id
+              AND (s.updated_datetime IS NULL OR s.updated_datetime <= i.updated_datetime)
+            RETURNING s.service_request_id
+        ), remembered AS (
+            INSERT INTO information_reclassifications (service_request_id, updated_datetime)
+            SELECT i.service_request_id, i.updated_datetime FROM incoming AS i
+            WHERE i.service_request_id IN (SELECT service_request_id FROM removed)
+               OR i.service_request_id IN (
+                    SELECT service_request_id FROM information_reclassifications
+               )
+            ON CONFLICT (service_request_id) DO UPDATE SET
+                updated_datetime = greatest(
+                    information_reclassifications.updated_datetime, EXCLUDED.updated_datetime
+                )
+            WHERE information_reclassifications.updated_datetime < EXCLUDED.updated_datetime
+        )
+        SELECT count(*) AS n FROM removed
+        """,
+        (list(ids), list(versions)),
+    ).fetchone()["n"]
+
+
 def commit_window(
     conn: psycopg.Connection,
     run_id: int,
     window: Window,
     tickets: list[Ticket],
     counts: dict,
-    rejects: list[dict],
+    rejects: list[tuple[str, str]],
+    information_updates: list[tuple[str, datetime]],
 ) -> None:
     # The case writes and progress row either both commit or both roll back.
     with conn.transaction():
+        removed = remove_information_requests(conn, information_updates)
         inserted, updated = merge_tickets(conn, tickets)
         counts.update(
             rows_inserted=inserted,
             rows_updated=updated,
             rows_unchanged=len(tickets) - inserted - updated,
+            rows_removed_as_information=removed,
         )
         conn.execute(
             "INSERT INTO ingest_windows VALUES (%s, %s, %s, %s, %s)",

@@ -51,11 +51,12 @@ def test_filters_information_and_retains_records_with_missing_location():
         sample_row(4, service_code=None, service_name="Directory Assistance"),
         sample_row(5, service_type="Information Request"),
     ]
-    tickets, counts, rejects = prepare_tickets(rows)
+    tickets, counts, rejects, info_updates = prepare_tickets(rows)
     assert not rejects
     assert [ticket.service_request_id for ticket in tickets] == ["1", "2"]
     assert tickets[1].zip_code is None and tickets[1].lat is None and tickets[1].lon is None
     assert counts["rows_skipped_info_requests"] == 3
+    assert [request_id for request_id, _ in info_updates] == ["3", "4", "5"]
     assert counts["rows_without_zip"] == counts["rows_without_location"] == 1
 
 
@@ -66,8 +67,9 @@ def test_rejects_use_safe_reason_codes():
         sample_row(3, lat=0),
         sample_row(4, lon="NaN"),
     ]
-    tickets, counts, rejects = prepare_tickets(rows)
+    tickets, counts, rejects, info_updates = prepare_tickets(rows)
     assert not tickets
+    assert not info_updates
     assert counts["rows_failed"] == 4
     assert rejects == [
         ("", "invalid_service_request_id"),

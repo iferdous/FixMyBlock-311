@@ -136,3 +136,36 @@ def test_provisional_routing_seeds_transactionally(postgis_conn):
         "SELECT category_id FROM routing WHERE service_name = 'Street Defect' AND in_scope"
     ).fetchall()
     assert result == [{"category_id": "pothole"}]
+
+
+def test_reclassified_case_stays_out_until_a_newer_service_update(postgis_conn, tmp_path):
+    db = postgis_conn
+
+    def load(row):
+        return ingest(db, FixtureSource({START: [row]}), tmp_path)["totals"]
+
+    original = sample_row()
+    assert load(original)["rows_inserted"] == 1
+    info = sample_row(service_code="SR-IR01", updated_datetime="2026-10-02T12:05:00Z")
+    assert load(info | {"updated_datetime": None})["rows_removed_as_information"] == 0
+    assert (
+        load(info | {"updated_datetime": "2026-10-01T12:00:00Z"})["rows_removed_as_information"]
+        == 0
+    )
+    assert load(info)["rows_removed_as_information"] == 1
+    assert load(info)["rows_removed_as_information"] == 0
+    assert load(info | {"service_request_id": 42})["rows_removed_as_information"] == 0
+    assert load(original)["rows_inserted"] == 0
+    assert load(original | {"updated_datetime": info["updated_datetime"]})["rows_inserted"] == 0
+    assert load(original | {"updated_datetime": None})["rows_inserted"] == 0
+    assert db.execute("SELECT service_request_id FROM service_requests").fetchall() == []
+    assert db.execute(
+        "SELECT service_request_id FROM information_reclassifications"
+    ).fetchall() == [{"service_request_id": "100"}]
+
+    revived = original | {"updated_datetime": "2026-10-02T12:06:00Z"}
+    assert load(revived)["rows_inserted"] == 1
+    assert load(info)["rows_removed_as_information"] == 0
+    assert db.execute("SELECT service_request_id FROM service_requests").fetchall() == [
+        {"service_request_id": "100"}
+    ]

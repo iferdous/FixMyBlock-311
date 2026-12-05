@@ -3,7 +3,7 @@
 import argparse
 import os
 from collections.abc import Iterator
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -12,7 +12,14 @@ from dotenv import load_dotenv
 from psycopg.types.json import Jsonb
 
 from pipeline.carto import BASE_URL, CITY_TIMEZONE, CartoSource, SourceError, Window
-from pipeline.records import ID_PATTERN, Ticket, information_request, source_text, ticket_from_row
+from pipeline.records import (
+    ID_PATTERN,
+    Ticket,
+    information_request,
+    source_text,
+    ticket_from_row,
+    timestamp,
+)
 from pipeline.store import (
     COUNTERS,
     DIRECTORY,
@@ -26,8 +33,6 @@ ONE_DAY = timedelta(days=1)
 
 
 def source_day(value: str) -> date:
-    from datetime import datetime
-
     parsed = datetime.fromisoformat(value)
     if parsed.tzinfo is None:
         raise ValueError("CARTO metadata timestamp is missing a timezone.")
@@ -68,11 +73,14 @@ def planned_windows(plan: dict) -> Iterator[Window]:
         )
 
 
-def prepare_tickets(rows: list[dict]) -> tuple[list[Ticket], dict, list[tuple[str, str]]]:
+def prepare_tickets(
+    rows: list[dict],
+) -> tuple[list[Ticket], dict, list[tuple[str, str]], list[tuple[str, datetime]]]:
     counts = dict.fromkeys(COUNTERS, 0)
     counts["rows_fetched"] = len(rows)
     tickets = []
     rejects = []
+    information_updates = []
     seen = set()
     for row in rows:
         request_id = source_text(row, "service_request_id")
@@ -83,6 +91,13 @@ def prepare_tickets(rows: list[dict]) -> tuple[list[Ticket], dict, list[tuple[st
             seen.add(request_id)
         if information_request(row):
             counts["rows_skipped_info_requests"] += 1
+            if valid_id:
+                try:
+                    changed_at = timestamp(source_text(row, "updated_datetime"), "updated_datetime")
+                except ValueError:
+                    changed_at = None
+                if changed_at is not None:
+                    information_updates.append((request_id, changed_at))
             continue
         try:
             ticket = ticket_from_row(row)
@@ -93,7 +108,7 @@ def prepare_tickets(rows: list[dict]) -> tuple[list[Ticket], dict, list[tuple[st
         counts["rows_without_location"] += ticket.lat is None
         counts["rows_without_zip"] += ticket.zip_code is None
         tickets.append(ticket)
-    return tickets, counts, rejects
+    return tickets, counts, rejects, information_updates
 
 
 def start_run(conn: psycopg.Connection, mode: str, source: CartoSource, plan: dict) -> int:
@@ -138,14 +153,14 @@ def run_ingest(
                 continue
             previous_activity = source.activity.copy()
             rows = source.fetch_window(window, scope_start, scope_end)
-            tickets, counts, rejects = prepare_tickets(rows)
+            tickets, counts, rejects, information_updates = prepare_tickets(rows)
             counts.update(
                 {
                     name: current - previous_activity[name]
                     for name, current in source.activity.items()
                 }
             )
-            commit_window(conn, run_id, window, tickets, counts, rejects)
+            commit_window(conn, run_id, window, tickets, counts, rejects, information_updates)
             write_json(
                 checkpoint,
                 {"run_id": run_id, "pass": window.kind, "last_committed_day": window.day},

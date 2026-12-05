@@ -33,6 +33,12 @@ CREATE INDEX IF NOT EXISTS idx_service_requests_requested
 CREATE INDEX IF NOT EXISTS idx_service_requests_closed
     ON service_requests (closed_datetime) WHERE closed_datetime IS NOT NULL;
 
+-- Remember source versions for previously admitted cases reclassified as information requests.
+CREATE TABLE IF NOT EXISTS information_reclassifications (
+    service_request_id text PRIMARY KEY,
+    updated_datetime timestamptz NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS routing (
     service_name text NOT NULL,                       -- Broad group in CARTO
     service_type text NOT NULL,                       -- Exact subtype, or '' for an audit-only exclusion
