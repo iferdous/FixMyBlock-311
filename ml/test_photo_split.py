@@ -10,7 +10,7 @@ import pytest
 
 from ml import photo_split
 from ml.photo_manifest import LABEL_FIELDS, SCENE_FIELDS
-from ml.photo_split import publish_split, verify_test_lock
+from ml.photo_split import EXCLUSION_FIELDS, load_locked_test, publish_split, verify_test_lock
 from ml.test_datasets import synthetic_labels
 from ml.test_photo_manifest import write_csv
 
@@ -78,14 +78,34 @@ def test_can_record_exclusions_while_preserving_original_test_bytes(input_files,
     publish_split(*input_files, bundle)
     manifest = bundle / "test.csv"
     original = manifest.read_bytes()
+    first = load_locked_test(bundle)[0]["photo_id"]
     with (bundle / "test-exclusions.csv").open("a", encoding="utf-8") as log:
-        log.write("FMB-001,synthetic label audit,2026-12-04\n")
-    verify_test_lock(bundle)
+        log.write(f"{first},synthetic label audit,2026-12-04\n")
+    assert len(load_locked_test(bundle)) == 29
+    assert all(item["photo_id"] != first for item in load_locked_test(bundle))
     assert manifest.read_bytes() == original
 
     manifest.write_bytes(original + b"\n")
     with pytest.raises(ValueError, match="differs from its lock"):
         verify_test_lock(bundle)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"photo_id": "FMB-9999"},
+        {"reason": ""},
+        {"date": "20261204"},
+    ],
+)
+def test_rejects_exclusions_without_a_valid_case_and_audit_trail(input_files, tmp_path, change):
+    bundle = tmp_path / "split-v1"
+    publish_split(*input_files, bundle)
+    first = load_locked_test(bundle)[0]["photo_id"]
+    entry = {"photo_id": first, "reason": "synthetic review", "date": "2026-12-04"}
+    write_csv(bundle / "test-exclusions.csv", EXCLUSION_FIELDS, [entry | change])
+    with pytest.raises(ValueError, match="Test exclusion"):
+        load_locked_test(bundle)
 
 
 def test_parallel_publishers_cannot_replace_the_winning_bundle(input_files, tmp_path):

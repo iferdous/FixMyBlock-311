@@ -70,7 +70,7 @@ python -m ml.photo_split verify "$NEW_SPLIT_BUNDLE"
 The output bundle contains train, validation, test, ambiguous rows, a scene manifest,
 and a counts-only receipt. The test CSV has a private SHA-256 lock. For a justified
 removal, append the photo ID, reason, and date to the private `test-exclusions.csv`.
-Preserve the original CSV and record the remaining evaluation sample size. A new
+The verifier checks the exclusion record and prints the remaining eligible test sample size while preserving the original CSV. A new
 cohort needs a new version and a separately reported result. Keep Stage 4's public
 baseline scenes separate from later training, tuning, and demo scenes.
 

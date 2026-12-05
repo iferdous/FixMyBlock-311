@@ -5,12 +5,13 @@ import csv
 import hashlib
 import json
 from collections import Counter
+from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .categories import PHOTO_CATEGORIES, TAXONOMY_VERSION
 from .datasets import SEED, SPLIT_RECIPE, SPLITS, split_targets, stratified_splits
-from .photo_manifest import LABEL_FIELDS, SCENE_FIELDS, read_labels, read_scene_groups
+from .photo_manifest import LABEL_FIELDS, SCENE_FIELDS, csv_records, read_labels, read_scene_groups
 
 EXCLUSION_FIELDS = ("photo_id", "reason", "date")
 
@@ -101,6 +102,25 @@ def verify_test_lock(bundle: Path) -> None:
         raise ValueError("The held-out test manifest differs from its lock receipt.")
 
 
+def load_locked_test(bundle: Path) -> list[dict[str, str]]:
+    """Return effective test rows after verified, documented exclusions."""
+    verify_test_lock(bundle)
+    rows = {row["photo_id"]: row for _, row in csv_records(bundle / "test.csv", LABEL_FIELDS)}
+    exclusions = set()
+    for line, exclusion in csv_records(bundle / "test-exclusions.csv", EXCLUSION_FIELDS):
+        photo_id = exclusion["photo_id"]
+        if photo_id not in rows or photo_id in exclusions:
+            raise ValueError(f"Test exclusion at line {line} has an unknown or repeated photo ID.")
+        try:
+            logged_date = date.fromisoformat(exclusion["date"]).isoformat()
+        except ValueError as error:
+            raise ValueError(f"Test exclusion at line {line} needs a YYYY-MM-DD date.") from error
+        if logged_date != exclusion["date"] or not exclusion["reason"]:
+            raise ValueError(f"Test exclusion at line {line} needs a reason and a YYYY-MM-DD date.")
+        exclusions.add(photo_id)
+    return [row for photo_id, row in rows.items() if photo_id not in exclusions]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -116,8 +136,8 @@ def main() -> None:
             receipt = publish_split(args.manifest, args.scene_groups, args.output)
             print(json.dumps(receipt, indent=2))
         else:
-            verify_test_lock(args.bundle)
-            print("Test manifest matches its lock receipt.")
+            rows = load_locked_test(args.bundle)
+            print(f"Test manifest matches its lock receipt. Eligible test photos: {len(rows)}.")
     except (OSError, ValueError, csv.Error) as error:
         parser.exit(1, f"{error}\n")
 
