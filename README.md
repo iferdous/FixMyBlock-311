@@ -3,7 +3,7 @@
 A photo-first guide to the right Philly311 category, historical closure times in your ZIP, and similar
 public reports nearby.
 
-**Status** · Stage 3 photo taxonomy, source plan, and split tooling verified. Stage 4 will curate and evaluate the zero-shot baseline.
+**Status** · Stage 6 complete. Zero-shot OpenCLIP is the v1 model choice with resident confirmation.
 
 A resident photographs a vehicle on Woodland Avenue and confirms **Abandoned Vehicle** from the
 suggestions. FixMyBlock shows the route to the Philadelphia Police Department, the median time to
@@ -20,7 +20,7 @@ The resident finishes the report through the city’s own service. [Philadelphia
 | Frontend | React, TypeScript, and Vite |
 | Verification | Ruff, pytest, Vitest, and GitHub Actions |
 
-The first baseline targets 60 licence-checked internet photos across six frozen photo labels. Local photo collection is a later option. [Photo plan](docs/photo-data-plan.md) · [Labelling guide](ml/LABELLING.md) · [Privacy rules](docs/privacy.md) · [Project budget](docs/budget.md)
+The baseline covers 60 licence-checked internet photos across six frozen photo labels. Philadelphia field collection is optional for v1. [Photo plan](docs/photo-data-plan.md) · [Labelling guide](ml/LABELLING.md) · [Privacy rules](docs/privacy.md) · [Project budget](docs/budget.md)
 
 ## Name check
 
@@ -112,10 +112,22 @@ establish a reference for future model and abstention comparisons on held-out
 inputs. [Results and errors](docs/measurements/eval-zero-shot-2026-12-04.md) ·
 [Evaluation method](docs/zero-shot.md)
 
+## Model selection on an independent test
+
+The frozen OpenCLIP model scored **90.0% Top-1 (27/30)** and **100% Top-3
+(30/30)** on a separate locked Commons test. The linear probe scored 83.3%
+Top-1 on validation, and the final-layer projection matched the 94.4%
+zero-shot validation result. Neither qualified for the locked test.
+
+The experimental rejection rule admitted one of five unsupported test photos
+and is disabled for v1. Residents must confirm a suggested category.
+[Stage 6 measurements](docs/measurements/train-report-2026-12-05.md) ·
+[Study protocol](docs/model-study.md)
+
 ## Field-photo collection
 
 The optional Stage 5 intake is ready for Philadelphia contributor photos.
 The workflow checks opt-in permission, privacy review, label agreement, and
-scene-disjoint splits. Real field collection remains deferred. The public
-zero-shot baseline supports the next stage. [Field runbook](docs/field-collection.md) ·
+scene-disjoint splits. Real field collection remains deferred.
+[Field runbook](docs/field-collection.md) ·
 [Stages 0–5 audit](docs/stage-0-5-audit.md)

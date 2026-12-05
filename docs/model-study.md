@@ -69,7 +69,9 @@ also leave substantial uncertainty about coverage on real submissions.
 [The manual GitHub Actions workflow](../.github/workflows/model-study.yml)
 verifies the checkpoint digest and runs inference and fitting on hosted Linux
 CPU. It emits public aggregates and a separate age-encrypted archive of the
-cohort and private diagnostics. To reproduce a result, use the archived study
+cohort, frozen embeddings, fitted checkpoints, and private diagnostics. To
+reproduce a result, use the archived study
 with its original manifest and split lock, the pinned checkpoint, and the
 unchanged Stage 4 cohort. Keep those inputs and the new output directory on the
 SSK. Compare the study fingerprint and the git revision with the receipt.
+[December 5 training report](measurements/train-report-2026-12-05.md)
