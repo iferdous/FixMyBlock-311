@@ -100,7 +100,7 @@ class Commons:
         finally:
             time.sleep(0.25)
         with Image.open(BytesIO(content)) as source:
-            if source.width * source.height > MAX_PIXELS or source.n_frames != 1:
+            if source.width * source.height > MAX_PIXELS or getattr(source, "n_frames", 1) != 1:
                 raise ValueError("Image exceeds the pixel limit or is animated.")
             photo = ImageOps.exif_transpose(source).convert("RGB")
             photo.thumbnail((1280, 1280), Image.Resampling.LANCZOS)
