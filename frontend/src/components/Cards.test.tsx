@@ -1,0 +1,173 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { DuplicatesCard } from "./DuplicatesCard";
+import { RoutingCard } from "./RoutingCard";
+import { TopThreeCard } from "./TopThreeCard";
+import { WaitTimeCard } from "./WaitTimeCard";
+import type { ClassifyResponse, NearbyResponse, WaitTimeResponse } from "../types";
+
+afterEach(() => {
+  cleanup();
+});
+
+const SAMPLE_CLASSIFY: ClassifyResponse = {
+  predictions: [
+    {
+      category: "pothole",
+      service_name: "Street Defect",
+      agency: "Department of Streets",
+      match_score: 0.72,
+      rank: 1,
+    },
+    {
+      category: "sidewalk",
+      service_name: "Dangerous Sidewalk",
+      agency: "Department of Streets",
+      match_score: 0.21,
+      rank: 2,
+    },
+    {
+      category: "abandoned_vehicle",
+      service_name: "Abandoned Vehicle",
+      agency: "Philadelphia Police Department",
+      match_score: 0.07,
+      rank: 3,
+    },
+  ],
+  top_category: "pothole",
+  service_name: "Street Defect",
+  agency: "Department of Streets",
+  what_happens_next: "Streets reviews the location.",
+  model_version: "clip-ViT-B-32-zero-shot-prompts-v1",
+  eval_note: "Top-1 90.0% on the locked Commons test set (n=30).",
+  eval_n: 30,
+  photo_id: "PUB-61002",
+  requires_confirmation: true,
+};
+
+const BASE_HISTORY: WaitTimeResponse = {
+  window_days: 730,
+  as_of: "2026-11-03T07:46:45+00:00",
+  ingested_at: "2026-12-05T02:23:31+00:00",
+  window_start: "2024-11-03T07:46:45+00:00",
+  window_end: "2026-11-03T07:46:45+00:00",
+  coverage_complete: true,
+  category: "pothole",
+  service_name: "Street Defect",
+  zip_code: "19143",
+  median_days: 24.14,
+  n: 328,
+  status: "ok",
+  citywide_median_days: 12.04,
+  citywide_n: 8988,
+};
+
+test("TopThreeCard displays decimal match scores, Top-1 large, and tap-to-pick", () => {
+  const onSelect = vi.fn();
+  render(
+    <TopThreeCard
+      classify={SAMPLE_CLASSIFY}
+      selectedCategory="pothole"
+      onSelectCategory={onSelect}
+    />,
+  );
+
+  const radios = screen.getAllByRole("radio");
+  expect(radios).toHaveLength(3);
+  expect(radios[0].className).toContain("prediction-item--top");
+  expect(radios[0].textContent).toContain("match score 0.72");
+  expect(radios[0].textContent).not.toContain("%");
+  expect(screen.queryByRole("alert")).toBeNull();
+
+  fireEvent.click(radios[1]);
+  expect(onSelect).toHaveBeenCalledWith("sidewalk");
+});
+
+test("TopThreeCard warns in review accent when Top-1 score is below 0.50", () => {
+  const uncertain: ClassifyResponse = {
+    ...SAMPLE_CLASSIFY,
+    predictions: [
+      { ...SAMPLE_CLASSIFY.predictions[0], match_score: 0.44 },
+      { ...SAMPLE_CLASSIFY.predictions[1], match_score: 0.36 },
+      { ...SAMPLE_CLASSIFY.predictions[2], match_score: 0.2 },
+    ],
+  };
+
+  render(
+    <TopThreeCard classify={uncertain} selectedCategory="pothole" onSelectCategory={vi.fn()} />,
+  );
+
+  const alert = screen.getByRole("alert");
+  expect(alert.textContent).toContain("The model isn't sure");
+  expect(alert.textContent).toContain("pick the one that looks right");
+});
+
+test("WaitTimeCard shows ZIP median with n when n >= 10 and citywide fallback when n < 10", () => {
+  const { rerender } = render(
+    <WaitTimeCard
+      history={BASE_HISTORY}
+      hasZipLocation={true}
+      isLoading={false}
+      error={null}
+      onRetry={vi.fn()}
+    />,
+  );
+
+  expect(screen.getByText(/Median 24\.1 days/)).toBeTruthy();
+  expect(screen.getByText(/based on/i).textContent).toContain("328");
+  expect(screen.getByText(/based on/i).textContent).toContain("19143");
+
+  rerender(
+    <WaitTimeCard
+      history={{ ...BASE_HISTORY, n: 8, median_days: null, status: "not_enough_data", zip_code: "19127" }}
+      hasZipLocation={true}
+      isLoading={false}
+      error={null}
+      onRetry={vi.fn()}
+    />,
+  );
+
+  expect(screen.getByText(/Not enough data in this ZIP yet/)).toBeTruthy();
+  expect(screen.getByText(/citywide median/i).textContent).toContain("12.0 days");
+  expect(screen.getByText(/citywide median/i).textContent).toContain("8,988");
+});
+
+test("DuplicatesCard never shows fake 0 nearby when location is missing", () => {
+  const noLoc: NearbyResponse = {
+    available: false,
+    reason: "no_location",
+    same_category: [],
+    related_category: [],
+    total_count: 0,
+    same_category_count: 0,
+    related_category_count: 0,
+    radius_m: 200,
+    days: 90,
+    as_of: null,
+    ingested_at: null,
+    window_start: null,
+    window_end: null,
+    coverage_complete: null,
+  };
+
+  render(
+    <DuplicatesCard
+      nearby={noLoc}
+      hasCoordinates={false}
+      isLoading={false}
+      error={null}
+      onRetry={vi.fn()}
+    />,
+  );
+
+  expect(screen.getByText("Share location to check nearby reports.")).toBeTruthy();
+  expect(screen.queryByText(/0 nearby/i)).toBeNull();
+});
+
+test("RoutingCard shows exact Philly311 service, agency, and non-filing honesty copy", () => {
+  render(<RoutingCard selectedCategory="abandoned_vehicle" />);
+  expect(screen.getByText("Philadelphia Police Department")).toBeTruthy();
+  expect(screen.getByText(/FixMyBlock does not file this report for you/)).toBeTruthy();
+});
