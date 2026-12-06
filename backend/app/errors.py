@@ -38,19 +38,22 @@ def handle_http_error(request: Request, exc: StarletteHTTPException):
 
 
 def handle_validation_error(request: Request, exc: RequestValidationError):
-    fields = {("query", "zip_code"), ("query", "lat"), ("query", "lon")}
+    location_fields = {("query", "lat"), ("query", "lon"), ("body", "lat"), ("body", "lon")}
     for issue in exc.errors():
         field = tuple(issue["loc"])
-        if field not in fields:
-            continue
-        if field[-1] == "zip_code":
+        if field == ("query", "zip_code"):
             detail = (
                 "zip_code is required for a wait-time median."
                 if issue["type"] == "missing"
                 else "zip_code must contain five digits."
             )
             return error_response(422, "INVALID_ZIP_CODE", detail)
-        return error_response(422, "INVALID_LOCATION", "Latitude or longitude is out of range.")
+        if field in location_fields:
+            return error_response(422, "INVALID_LOCATION", "Latitude or longitude is out of range.")
+        if field == ("body", "description"):
+            return error_response(
+                422, "INVALID_DESCRIPTION", "Describe the issue in 3 to 500 characters."
+            )
     return error_response(422, "INVALID_REQUEST", "Check the endpoint's required fields and types.")
 
 

@@ -87,6 +87,10 @@ def test_text_classification_returns_text_match_mode_and_omits_user_text_from_lo
             json={"description": secret_description, "lat": 39.94, "lon": -75.21},
         )
         rejected = client.post("/classify/text", json={"description": "  "})
+        bad_coords = client.post(
+            "/classify/text",
+            json={"description": "Broken streetlight", "lat": 91.0, "lon": -75.2},
+        )
 
     assert response.status_code == 200
     assert response.headers["Cache-Control"] == "no-store"
@@ -100,4 +104,5 @@ def test_text_classification_returns_text_match_mode_and_omits_user_text_from_lo
     assert data["requires_confirmation"] is True
     assert data["report_url"] == official_report_url(settings.official_311_form_url)
     assert secret_description not in caplog.text
-    assert rejected.status_code == 422
+    assert rejected.status_code == 422 and rejected.json()["code"] == "INVALID_DESCRIPTION"
+    assert bad_coords.status_code == 422 and bad_coords.json()["code"] == "INVALID_LOCATION"
