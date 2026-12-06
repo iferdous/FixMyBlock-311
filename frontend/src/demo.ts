@@ -3,9 +3,20 @@ import type { DemoCase, DemoDataset, NearbyResponse, WaitTimeResponse } from "./
 
 const demoDataset = demoRaw as unknown as DemoDataset;
 
+function resolvePublicAsset(assetPath: string): string {
+  const base = import.meta.env?.BASE_URL ?? "/";
+  if (assetPath.startsWith("/") && base !== "/") {
+    return `${base.replace(/\/+$/, "")}${assetPath}`;
+  }
+  return assetPath;
+}
+
 export const DEMO_NOTICE = demoDataset._notice;
 export const DEMO_AS_OF = demoDataset.as_of;
-export const DEMO_CASES: DemoCase[] = demoDataset.cases;
+export const DEMO_CASES: DemoCase[] = demoDataset.cases.map((item) => ({
+  ...item,
+  photo: resolvePublicAsset(item.photo),
+}));
 
 export function findDemoCase(id: string): DemoCase | undefined {
   return DEMO_CASES.find((item) => item.id === id);
