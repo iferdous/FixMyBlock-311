@@ -52,3 +52,12 @@ verified directly inside `https://iframe.publicstuff.com/#?client_id=242` on Dec
 - FixMyBlock does **not** call a 311 submission API.
 - FixMyBlock does **not** submit a form on anyone's behalf.
 - FixMyBlock does **not** create an account or store 311 credentials or contact info.
+
+## Demo link-out verification
+
+- **Verified:** December 5, 2026 in headless Google Chrome against the built Stage 9 demo
+  and live local OpenCLIP API.
+- **Action tested:** Clicked **Report to Philly 311 →** from the routing card after
+  matching a description.
+- **Result:** Opened `https://iframe.publicstuff.com/#?client_id=242` in a new tab and
+  rendered the live Philly 311 portal containing `Pothole Repair` (no 404 or redirect error).
