@@ -10,7 +10,13 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.datastructures import Headers
 
-from .classify import MODEL_VERSION, Classifier, build_suggestions, load_classifier
+from .classify import (
+    MODEL_VERSION,
+    Classifier,
+    build_suggestions,
+    build_text_suggestions,
+    load_classifier,
+)
 from .config import Settings
 from .database import CACHE_SECONDS, Database
 from .errors import ApiError, error_response, install_error_handlers
@@ -22,6 +28,7 @@ from .schemas import (
     HealthResponse,
     HistoryTableResponse,
     NearbyResponse,
+    TextClassifyRequest,
     WaitTimeResponse,
     ZipCode,
 )
@@ -198,6 +205,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     start,
                     settings.official_311_form_url,
                 )
+        response.headers["Cache-Control"] = "no-store"
+        return result
+
+    @app.post(
+        "/classify/text",
+        summary="Match a written issue description to the supported Philly311 categories",
+    )
+    async def classify_text_route(
+        request: Request,
+        response: Response,
+        body: TextClassifyRequest,
+        classifier: Annotated[Classifier | None, Depends(get_classifier)],
+    ) -> ClassifyResponse:
+        """Return three text-matched suggestions without logging the resident's description."""
+        classify_limit.check(request)
+        if classifier is None or classifier.rank_text is None:
+            raise ApiError(503, "MODEL_UNAVAILABLE", "The text matcher is unavailable.")
+        start = perf_counter()
+        async with request.app.state.inference_slots:
+            result = await run_in_threadpool(
+                build_text_suggestions,
+                classifier,
+                body.description,
+                get_routes(request),
+                start,
+                settings.official_311_form_url,
+            )
         response.headers["Cache-Control"] = "no-store"
         return result
 

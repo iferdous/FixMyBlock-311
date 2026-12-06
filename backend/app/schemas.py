@@ -1,9 +1,10 @@
 """Typed API contracts for resident suggestions and public historical context."""
 
+import math
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 Count = Annotated[int, Field(ge=0)]
 Days = Annotated[float, Field(ge=0)]
@@ -34,6 +35,27 @@ class Prediction(BaseModel):
     rank: int = Field(ge=1, le=3)
 
 
+class TextClassifyRequest(BaseModel):
+    description: str = Field(min_length=3, max_length=500)
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lon: float | None = Field(default=None, ge=-180, le=180)
+
+    @field_validator("description")
+    @classmethod
+    def require_meaningful_text(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 3:
+            raise ValueError("Describe the issue in at least 3 characters.")
+        return cleaned
+
+    @field_validator("lat", "lon")
+    @classmethod
+    def require_finite_coordinate(cls, value: float | None) -> float | None:
+        if value is not None and not math.isfinite(value):
+            raise ValueError("Coordinates must be finite numbers.")
+        return value
+
+
 class ClassifyResponse(BaseModel):
     predictions: list[Prediction] = Field(min_length=3, max_length=3)
     top_category: str
@@ -46,6 +68,7 @@ class ClassifyResponse(BaseModel):
     eval_note: str
     eval_n: Count | None
     photo_id: str | None
+    match_mode: Literal["photo", "text"] = "photo"
     requires_confirmation: Literal[True] = True
 
 
