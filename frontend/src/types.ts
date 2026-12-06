@@ -139,3 +139,22 @@ export interface LocationContext {
 }
 
 export type ApiMode = "checking" | "live" | "demo";
+
+export type PilotVerdict = "yes" | "no" | "not_sure";
+
+export interface PilotFeedbackRequest {
+  participant_id?: string | null;
+  source_mode: "demo" | "upload" | "text";
+  top_category: string;
+  selected_category: string;
+  verdict: PilotVerdict;
+  clicked_311?: boolean;
+  note?: string | null;
+}
+
+export interface PilotFeedbackResponse {
+  recorded: true;
+  feedback_id: string;
+  persisted: boolean;
+  top3_saved: boolean;
+}

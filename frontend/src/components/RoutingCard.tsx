@@ -5,9 +5,10 @@ import { getRouteMeta, resolveOfficialFormUrl } from "../routes";
 interface RoutingCardProps {
   selectedCategory: string;
   reportUrl?: string;
+  onClickReport?: () => void;
 }
 
-export function RoutingCard({ selectedCategory, reportUrl }: RoutingCardProps) {
+export function RoutingCard({ selectedCategory, reportUrl, onClickReport }: RoutingCardProps) {
   const route = getRouteMeta(selectedCategory);
   const formUrl = resolveOfficialFormUrl(reportUrl);
   const portalCategory = route.portal_category || route.label;
@@ -82,6 +83,7 @@ export function RoutingCard({ selectedCategory, reportUrl }: RoutingCardProps) {
               href={formUrl}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={onClickReport}
             >
               Report to Philly 311 →
             </a>

@@ -2,6 +2,8 @@ import type {
   ClassifyResponse,
   HealthResponse,
   NearbyResponse,
+  PilotFeedbackRequest,
+  PilotFeedbackResponse,
   WaitTimeResponse,
 } from "./types";
 
@@ -191,6 +193,34 @@ export async function fetchHistory(
       0,
       "NETWORK_ERROR",
       "Wait time unavailable right now — try again.",
+    );
+  }
+}
+
+export async function submitPilotFeedback(
+  payload: PilotFeedbackRequest,
+  baseUrl?: string,
+  signal?: AbortSignal,
+): Promise<PilotFeedbackResponse> {
+  try {
+    const response = await fetch(`${resolveApiBaseUrl(baseUrl)}/pilot/feedback`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal,
+    });
+    return await parseJsonResponse<PilotFeedbackResponse>(
+      response,
+      "We couldn't save that pilot check-in right now.",
+    );
+  } catch (error) {
+    if (error instanceof ApiClientError) {
+      throw error;
+    }
+    throw new ApiClientError(
+      0,
+      "NETWORK_ERROR",
+      "Pilot feedback requires the live API — copy the log row instead.",
     );
   }
 }
