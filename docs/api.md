@@ -16,9 +16,10 @@ The SSK environment points to the verified zero-shot weights by default.
 `MODEL_PATH` can point to another copy of the same checkpoint. The API checks
 its SHA-256 before loading. `ALLOWED_ORIGINS` accepts comma-separated HTTP
 origins and defaults to `http://localhost:5173`. `MAX_UPLOAD_MB` can lower the
-10 MiB photo cap, `CLIP_THREADS` sets the CPU thread count, and
+10 MiB photo cap, `CLIP_THREADS` sets the CPU thread count,
 `OFFICIAL_311_FORM_URL` sets the HTTPS Philly311 portal link-out URL (verified in
-[link-out.md](link-out.md)).
+[link-out.md](link-out.md)), and `PILOT_LOG_PATH` sets an optional JSONL path for
+anonymous Stage 11 pilot feedback (`docs/pilot/README.md`).
 
 ## Requests and response contracts
 
@@ -29,6 +30,7 @@ origins and defaults to `http://localhost:5173`. `MAX_UPLOAD_MB` can lower the
 | `GET /nearby` | `NearbyResponse` | Separate exact and related report lists, full bucket counts, the radius and window, and feed coverage |
 | `GET /history` | `WaitTimeResponse` | ZIP median and `n`, citywide median and `citywide_n`, and snapshot dates |
 | `GET /history/table` | `HistoryTableResponse` | Paginated eligible ZIP medians, each with its own `n` |
+| `POST /pilot/feedback` | `PilotFeedbackResponse` | Anonymous Stage 11 usability check-in (`yes` / `no` / `not_sure`), optional `P01`–`P20` participant ID, `clicked_311`, `top3_saved`, and `persisted` status without logging coordinates, photos, or names |
 | `GET /health` | `HealthResponse` | Model readiness, checkpoint and prompt version, and database connectivity |
 
 For example, from a second terminal with the SSK environment sourced, use the

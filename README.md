@@ -4,8 +4,9 @@
 > category, how long it usually takes to close in your ZIP, and whether that block was already reported.
 > You confirm the category; the city does the fixing.
 
-**Status** · Stage 10 of 15 — Evaluation scoreboard (`docs/scoreboard.md`), Philly311 link-out, text
-fallback, React + MapLibre UI, and zero-shot OpenCLIP ready. Pre-release.
+**Status** · Stage 11 prep ready — Philly pilot runbook ([pilot docs](docs/pilot/README.md)), anonymous
+`POST /pilot/feedback` instrumentation, React check-in bar, and summary tooling ready (2-week
+Philly user pilot pending Stage 12 deployment). Pre-release.
 
 [![CI](https://github.com/iferdous/FixMyBlock-311/actions/workflows/ci.yml/badge.svg)](https://github.com/iferdous/FixMyBlock-311/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11-blue)
@@ -209,8 +210,8 @@ for this scaffold. [Node.js release schedule](https://nodejs.org/en/about/previo
 - **Match scores are not probabilities.** They are uncalibrated cosine-similarity scores. The UI
   shows them as match scores, never as `"71% sure"`.
 - **No filing on your behalf.** FixMyBlock routes and links out to
-  [the official Philly311 portal](docs/link-out.md) with a copy-category button (next: Stage 10
-  evaluation scoreboard). It does not submit a report for you.
+  [the official Philly311 portal](docs/link-out.md) with a copy-category button. It does not submit
+  a report for you.
 - **No live public demo yet.** The app runs locally via `npm --prefix frontend run dev` and
   `.venv/bin/python -B -m backend.app`.
 - **The city rebuilt its own 311 app.** FixMyBlock is not a 311 replacement — the edge is
@@ -239,7 +240,7 @@ pipeline/           # 311 ingest → PostGIS
 ml/                 # CLIP prompts, eval harness, labelling guide
 frontend/src/       # React + TypeScript + Vite + MapLibre
 scripts/            # Benchmark, eval, ingest, demo-seeding tooling
-docs/               # Architecture, measurements, runbooks
+docs/               # Architecture, measurements, runbooks, Stage 11 pilot templates
 docs/measurements/  # Receipts — every number in "What has been measured" comes from here
 ```
 
@@ -254,8 +255,8 @@ npm --prefix frontend run build
 ```
 
 See [docs/actions.md](docs/actions.md) for workflow reliability and reruns. On the latest checks,
-pytest passes **145** unit/contract tests (`12` integration tests require PostGIS/network) and
-Vitest passes **20** frontend tests across **5** files.
+pytest passes **156** unit/contract tests (`12` integration tests require PostGIS/network) and
+Vitest passes **23** frontend tests across **5** files.
 
 <details>
 <summary>Name check — why "FixMyBlock Philly"</summary>
