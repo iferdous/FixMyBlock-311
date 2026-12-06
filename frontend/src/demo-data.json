@@ -7,6 +7,7 @@
     "pothole": {
       "category": "pothole",
       "label": "Pothole Repair",
+      "portal_category": "Pothole Repair",
       "service_name": "Street Defect",
       "agency": "Department of Streets",
       "what_happens_next": "Streets reviews the location and routes defects on state roads to PennDOT when appropriate.",
@@ -15,6 +16,7 @@
     "abandoned_vehicle": {
       "category": "abandoned_vehicle",
       "label": "Abandoned Vehicle",
+      "portal_category": "Abandoned Automobile",
       "service_name": "Abandoned Vehicle",
       "agency": "Philadelphia Police Department",
       "what_happens_next": "The Neighborhood Services Unit investigates whether the vehicle meets the city's criteria.",
@@ -23,6 +25,7 @@
     "graffiti": {
       "category": "graffiti",
       "label": "Graffiti Removal",
+      "portal_category": "Graffiti Removal Request",
       "service_name": "Graffiti Removal",
       "agency": "Community Life Improvement Program",
       "what_happens_next": "The Graffiti Abatement Team reviews the report and removes graffiti from eligible surfaces.",
@@ -31,6 +34,7 @@
     "illegal_dumping": {
       "category": "illegal_dumping",
       "label": "Illegal Dumping",
+      "portal_category": "Illegal Dumping",
       "service_name": "Illegal Dumping",
       "agency": "Department of Sanitation",
       "what_happens_next": "Philly311 routes reports of dumped material for review and the city may issue a violation.",
@@ -39,6 +43,7 @@
     "streetlight": {
       "category": "streetlight",
       "label": "Street Light Outage",
+      "portal_category": "Street Light Out",
       "service_name": "Street Light Outage",
       "agency": "Department of Streets",
       "what_happens_next": "Philly311 forwards the location and lighting problem to the servicing department.",
@@ -47,6 +52,7 @@
     "sidewalk": {
       "category": "sidewalk",
       "label": "Dangerous Sidewalk",
+      "portal_category": "Dangerous Sidewalk",
       "service_name": "Dangerous Sidewalk",
       "agency": "Department of Streets",
       "what_happens_next": "Philly311 forwards the sidewalk hazard for review.",
@@ -55,6 +61,7 @@
     "missed_trash": {
       "category": "missed_trash",
       "label": "Rubbish Collection",
+      "portal_category": "Rubbish Collection",
       "service_name": "Rubbish/Recyclable Material Collection",
       "agency": "Department of Sanitation",
       "what_happens_next": "After the scheduled pickup window you can report an eligible missed collection to the city.",
@@ -63,6 +70,7 @@
     "vacant_lot": {
       "category": "vacant_lot",
       "label": "Vacant Lot",
+      "portal_category": "Vacant Lot Clean Up",
       "service_name": "Maintenance Complaint",
       "agency": "Community Life Improvement Program",
       "what_happens_next": "An inspector visits the lot and determines whether it violates maintenance rules.",
@@ -91,6 +99,7 @@
           {
             "category": "pothole",
             "service_name": "Street Defect",
+            "portal_category": "Pothole Repair",
             "agency": "Department of Streets",
             "match_score": 0.9907419085502625,
             "rank": 1
@@ -98,6 +107,7 @@
           {
             "category": "sidewalk",
             "service_name": "Dangerous Sidewalk",
+            "portal_category": "Dangerous Sidewalk",
             "agency": "Department of Streets",
             "match_score": 0.009256552904844284,
             "rank": 2
@@ -105,6 +115,7 @@
           {
             "category": "abandoned_vehicle",
             "service_name": "Abandoned Vehicle",
+            "portal_category": "Abandoned Automobile",
             "agency": "Philadelphia Police Department",
             "match_score": 1.3553086546380655e-06,
             "rank": 3
@@ -112,8 +123,10 @@
         ],
         "top_category": "pothole",
         "service_name": "Street Defect",
+        "portal_category": "Pothole Repair",
         "agency": "Department of Streets",
         "what_happens_next": "Streets reviews the location and routes defects on state roads to PennDOT when appropriate.",
+        "report_url": "https://iframe.publicstuff.com/#?client_id=242",
         "model_version": "clip-ViT-B-32-zero-shot-prompts-v1",
         "eval_note": "Top-1 90.0% on the locked Commons test set (n=30).",
         "eval_n": 30,
@@ -319,6 +332,7 @@
           {
             "category": "abandoned_vehicle",
             "service_name": "Abandoned Vehicle",
+            "portal_category": "Abandoned Automobile",
             "agency": "Philadelphia Police Department",
             "match_score": 0.9999963045120239,
             "rank": 1
@@ -326,6 +340,7 @@
           {
             "category": "illegal_dumping",
             "service_name": "Illegal Dumping",
+            "portal_category": "Illegal Dumping",
             "agency": "Department of Sanitation",
             "match_score": 3.618361006374471e-06,
             "rank": 2
@@ -333,6 +348,7 @@
           {
             "category": "streetlight",
             "service_name": "Street Light Outage",
+            "portal_category": "Street Light Out",
             "agency": "Department of Streets",
             "match_score": 8.167714327100839e-08,
             "rank": 3
@@ -340,8 +356,10 @@
         ],
         "top_category": "abandoned_vehicle",
         "service_name": "Abandoned Vehicle",
+        "portal_category": "Abandoned Automobile",
         "agency": "Philadelphia Police Department",
         "what_happens_next": "The Neighborhood Services Unit investigates whether the vehicle meets the city's criteria.",
+        "report_url": "https://iframe.publicstuff.com/#?client_id=242",
         "model_version": "clip-ViT-B-32-zero-shot-prompts-v1",
         "eval_note": "Top-1 90.0% on the locked Commons test set (n=30).",
         "eval_n": 30,
@@ -659,6 +677,7 @@
           {
             "category": "graffiti",
             "service_name": "Graffiti Removal",
+            "portal_category": "Graffiti Removal Request",
             "agency": "Community Life Improvement Program",
             "match_score": 0.9999985694885254,
             "rank": 1
@@ -666,6 +685,7 @@
           {
             "category": "sidewalk",
             "service_name": "Dangerous Sidewalk",
+            "portal_category": "Dangerous Sidewalk",
             "agency": "Department of Streets",
             "match_score": 7.293663770724379e-07,
             "rank": 2
@@ -673,6 +693,7 @@
           {
             "category": "illegal_dumping",
             "service_name": "Illegal Dumping",
+            "portal_category": "Illegal Dumping",
             "agency": "Department of Sanitation",
             "match_score": 4.036495795389783e-07,
             "rank": 3
@@ -680,8 +701,10 @@
         ],
         "top_category": "graffiti",
         "service_name": "Graffiti Removal",
+        "portal_category": "Graffiti Removal Request",
         "agency": "Community Life Improvement Program",
         "what_happens_next": "The Graffiti Abatement Team reviews the report and removes graffiti from eligible surfaces.",
+        "report_url": "https://iframe.publicstuff.com/#?client_id=242",
         "model_version": "clip-ViT-B-32-zero-shot-prompts-v1",
         "eval_note": "Top-1 90.0% on the locked Commons test set (n=30).",
         "eval_n": 30,
@@ -972,6 +995,7 @@
           {
             "category": "illegal_dumping",
             "service_name": "Illegal Dumping",
+            "portal_category": "Illegal Dumping",
             "agency": "Department of Sanitation",
             "match_score": 0.9999065399169922,
             "rank": 1
@@ -979,6 +1003,7 @@
           {
             "category": "abandoned_vehicle",
             "service_name": "Abandoned Vehicle",
+            "portal_category": "Abandoned Automobile",
             "agency": "Philadelphia Police Department",
             "match_score": 6.680406659143046e-05,
             "rank": 2
@@ -986,6 +1011,7 @@
           {
             "category": "streetlight",
             "service_name": "Street Light Outage",
+            "portal_category": "Street Light Out",
             "agency": "Department of Streets",
             "match_score": 1.8117494619218633e-05,
             "rank": 3
@@ -993,8 +1019,10 @@
         ],
         "top_category": "illegal_dumping",
         "service_name": "Illegal Dumping",
+        "portal_category": "Illegal Dumping",
         "agency": "Department of Sanitation",
         "what_happens_next": "Philly311 routes reports of dumped material for review and the city may issue a violation.",
+        "report_url": "https://iframe.publicstuff.com/#?client_id=242",
         "model_version": "clip-ViT-B-32-zero-shot-prompts-v1",
         "eval_note": "Top-1 90.0% on the locked Commons test set (n=30).",
         "eval_n": 30,
@@ -1284,6 +1312,7 @@
           {
             "category": "streetlight",
             "service_name": "Street Light Outage",
+            "portal_category": "Street Light Out",
             "agency": "Department of Streets",
             "match_score": 0.9999973773956299,
             "rank": 1
@@ -1291,6 +1320,7 @@
           {
             "category": "pothole",
             "service_name": "Street Defect",
+            "portal_category": "Pothole Repair",
             "agency": "Department of Streets",
             "match_score": 1.3483216889653704e-06,
             "rank": 2
@@ -1298,6 +1328,7 @@
           {
             "category": "abandoned_vehicle",
             "service_name": "Abandoned Vehicle",
+            "portal_category": "Abandoned Automobile",
             "agency": "Philadelphia Police Department",
             "match_score": 6.006031298966263e-07,
             "rank": 3
@@ -1305,8 +1336,10 @@
         ],
         "top_category": "streetlight",
         "service_name": "Street Light Outage",
+        "portal_category": "Street Light Out",
         "agency": "Department of Streets",
         "what_happens_next": "Philly311 forwards the location and lighting problem to the servicing department.",
+        "report_url": "https://iframe.publicstuff.com/#?client_id=242",
         "model_version": "clip-ViT-B-32-zero-shot-prompts-v1",
         "eval_note": "Top-1 90.0% on the locked Commons test set (n=30).",
         "eval_n": 30,
@@ -1527,6 +1560,7 @@
           {
             "category": "sidewalk",
             "service_name": "Dangerous Sidewalk",
+            "portal_category": "Dangerous Sidewalk",
             "agency": "Department of Streets",
             "match_score": 0.9999383687973022,
             "rank": 1
@@ -1534,6 +1568,7 @@
           {
             "category": "pothole",
             "service_name": "Street Defect",
+            "portal_category": "Pothole Repair",
             "agency": "Department of Streets",
             "match_score": 2.5141165679087862e-05,
             "rank": 2
@@ -1541,6 +1576,7 @@
           {
             "category": "abandoned_vehicle",
             "service_name": "Abandoned Vehicle",
+            "portal_category": "Abandoned Automobile",
             "agency": "Philadelphia Police Department",
             "match_score": 1.906072793644853e-05,
             "rank": 3
@@ -1548,8 +1584,10 @@
         ],
         "top_category": "sidewalk",
         "service_name": "Dangerous Sidewalk",
+        "portal_category": "Dangerous Sidewalk",
         "agency": "Department of Streets",
         "what_happens_next": "Philly311 forwards the sidewalk hazard for review.",
+        "report_url": "https://iframe.publicstuff.com/#?client_id=242",
         "model_version": "clip-ViT-B-32-zero-shot-prompts-v1",
         "eval_note": "Top-1 90.0% on the locked Commons test set (n=30).",
         "eval_n": 30,

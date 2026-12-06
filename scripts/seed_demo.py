@@ -22,7 +22,7 @@ from PIL import Image
 from backend.app.classify import build_suggestions, load_classifier
 from backend.app.config import Settings
 from backend.app.history import DEFAULT_NEARBY_DAYS, DEFAULT_RADIUS_M, MINIMUM_CLOSED
-from backend.app.routing import RELATED_SUBTYPES, resident_routes
+from backend.app.routing import PORTAL_CATEGORY_NAMES, RELATED_SUBTYPES, resident_routes
 from ml.categories import PHOTO_CATEGORIES
 from ml.photo_privacy import checked_jpeg
 from pipeline.seed_routing import DIRECTORY as PIPELINE_DIR
@@ -186,6 +186,7 @@ def load_route_catalog() -> dict[str, dict[str, str]]:
             {
                 "category": category_id,
                 "label": category_label,
+                "portal_category": PORTAL_CATEGORY_NAMES.get(category_id, category_label),
                 "service_name": service_name,
                 "agency": agency,
                 "what_happens_next": what_happens_next,
