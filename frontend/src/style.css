@@ -752,3 +752,54 @@ select:focus-visible {
   margin: 0.4rem 0 0;
   padding-left: 1.1rem;
 }
+
+/* Stage 11 pilot check-in */
+.pilot-card {
+  border-style: dashed;
+}
+
+.pilot-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.65rem;
+}
+
+.pilot-field {
+  display: flex;
+}
+
+.pilot-id-input {
+  width: 9.5rem;
+}
+
+.pilot-field--note {
+  flex: 1 1 14rem;
+}
+
+.pilot-field--note .text-input {
+  width: 100%;
+}
+
+.pilot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.pilot-status {
+  margin: 0.6rem 0 0;
+  font-size: 0.85rem;
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.pilot-row-preview {
+  margin: 0.55rem 0 0;
+  padding: 0.5rem 0.65rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-paper);
+  font-size: 0.76rem;
+  overflow-x: auto;
+}

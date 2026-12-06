@@ -12,6 +12,7 @@ import { DuplicatesCard } from "./components/DuplicatesCard";
 import { Footer } from "./components/Footer";
 import { Header } from "./components/Header";
 import { PhotoInput } from "./components/PhotoInput";
+import { PilotFeedbackBar } from "./components/PilotFeedbackBar";
 import { RoutingCard } from "./components/RoutingCard";
 import { TextFallback } from "./components/TextFallback";
 import { TopThreeCard } from "./components/TopThreeCard";
@@ -92,6 +93,8 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
   const [textDescription, setTextDescription] = useState("");
   const [isTextMatching, setIsTextMatching] = useState(false);
   const [textError, setTextError] = useState<string | null>(null);
+  const [clicked311, setClicked311] = useState(false);
+  const [pilotCaseKey, setPilotCaseKey] = useState(0);
 
   const objectUrlRef = useRef<string | null>(null);
   const lastUploadedFileRef = useRef<File | null>(null);
@@ -206,6 +209,8 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
         }
         setClassify(result);
         setSelectedCategory(result.top_category);
+        setClicked311(false);
+        setPilotCaseKey((prev) => prev + 1);
         setApiMode("live");
 
         const targetZip = loc?.zipCode || "19143";
@@ -266,6 +271,8 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
 
     setClassify(demoCase.classify);
     setSelectedCategory(demoCase.classify.top_category);
+    setClicked311(false);
+    setPilotCaseKey((prev) => prev + 1);
     setHistory(demoCase.history);
     setNearby(demoCase.nearby);
   }
@@ -452,6 +459,8 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
       }
       setClassify(result);
       setSelectedCategory(result.top_category);
+      setClicked311(false);
+      setPilotCaseKey((prev) => prev + 1);
       setApiMode("live");
 
       const targetZip = location.zipCode || "19143";
@@ -540,7 +549,11 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
                 onSelectCategory={(cat) => void handleSelectCategory(cat)}
               />
 
-              <RoutingCard selectedCategory={selectedCategory} reportUrl={classify.report_url} />
+              <RoutingCard
+                selectedCategory={selectedCategory}
+                reportUrl={classify.report_url}
+                onClickReport={() => setClicked311(true)}
+              />
 
               <WaitTimeCard
                 history={history}
@@ -558,6 +571,19 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
                 isLoading={isLoadingNearby}
                 error={nearbyError}
                 onRetry={() => void loadNearbyFor(selectedCategory, location, activeDemo)}
+              />
+
+              <PilotFeedbackBar
+                apiMode={apiMode}
+                apiBaseUrl={apiBaseUrl}
+                sourceMode={
+                  inputMode === "text" ? "text" : activeDemoId !== null ? "demo" : "upload"
+                }
+                topCategory={classify.top_category}
+                selectedCategory={selectedCategory}
+                modelVersion={classify.model_version}
+                clicked311={clicked311}
+                caseKey={pilotCaseKey}
               />
             </>
           ) : null}
