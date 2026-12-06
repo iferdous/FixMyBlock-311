@@ -17,6 +17,7 @@ export interface HealthResponse {
 export interface Prediction {
   category: string;
   service_name: string;
+  portal_category?: string;
   agency: string;
   match_score: number;
   rank: number;
@@ -26,13 +27,16 @@ export interface ClassifyResponse {
   predictions: Prediction[];
   top_category: string;
   service_name: string;
+  portal_category?: string;
   agency: string;
   what_happens_next: string;
+  report_url?: string;
   model_version: string;
   eval_note: string;
   eval_n: number | null;
   photo_id: string | null;
   requires_confirmation: true;
+  match_mode?: "photo" | "text";
 }
 
 export interface NearbyReport {
@@ -87,6 +91,7 @@ export interface WaitTimeResponse {
 export interface RouteMeta {
   category: string;
   label: string;
+  portal_category: string;
   service_name: string;
   agency: string;
   what_happens_next: string;

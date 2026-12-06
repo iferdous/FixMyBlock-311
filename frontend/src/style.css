@@ -530,7 +530,6 @@ select:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  margin-top: 0.45rem;
   padding: 0.52rem 0.95rem;
   border-radius: 7px;
   background: var(--accent);
@@ -542,6 +541,52 @@ select:focus-visible {
 
 .official-cta:hover {
   background: #194538;
+}
+
+.linkout-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+  margin-top: 0.35rem;
+}
+
+.guidance-link {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.mode-switch-link {
+  margin-top: 0.75rem;
+  display: inline-block;
+  font-size: 0.88rem;
+  font-weight: 600;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.text-fallback-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.text-fallback-input {
+  width: 100%;
+  min-height: 5.5rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  font-family: var(--font-sans);
+  font-size: 0.94rem;
+  background: var(--surface-card);
+  color: var(--ink);
+  resize: vertical;
 }
 
 /* Wait-time card */

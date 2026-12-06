@@ -436,7 +436,7 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
                 onSelectCategory={(cat) => void handleSelectCategory(cat)}
               />
 
-              <RoutingCard selectedCategory={selectedCategory} />
+              <RoutingCard selectedCategory={selectedCategory} reportUrl={classify.report_url} />
 
               <WaitTimeCard
                 history={history}
