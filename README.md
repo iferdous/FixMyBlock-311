@@ -4,8 +4,8 @@
 > category, how long it usually takes to close in your ZIP, and whether that block was already reported.
 > You confirm the category; the city does the fixing.
 
-**Status** · Stage 9 of 15 — React frontend + MapLibre map + official Philly311 link-out and text-only
-fallback ready, zero-shot OpenCLIP suggestions with resident confirmation. Pre-release.
+**Status** · Stage 10 of 15 — Evaluation scoreboard (`docs/scoreboard.md`), Philly311 link-out, text
+fallback, React + MapLibre UI, and zero-shot OpenCLIP ready. Pre-release.
 
 [![CI](https://github.com/iferdous/FixMyBlock-311/actions/workflows/ci.yml/badge.svg)](https://github.com/iferdous/FixMyBlock-311/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11-blue)
@@ -58,31 +58,47 @@ the report through the city's own service.*
 
 ## What has been measured
 
+Every number below comes directly from [the evaluation scoreboard](docs/scoreboard.md) and its
+checked-in JSON receipts.
+
 | Evidence | Measured result | Scope |
 | --- | --- | --- |
-| 311 history snapshot | **426,261 service tickets** through Nov 3, 2026; **359 ZIP cohorts** with `n >= 10` | Service tickets only (57.4% of 311 records are Information Requests) ([311-history.md](docs/311-history.md)) |
+| 311 history snapshot | **426,261 service tickets** through Nov 3, 2026; **359** eligible vs **18** sparse ZIP cohorts (`n >= 10`) | Service tickets only (**56.94%** / `3,410,200` of `5,989,519` CARTO rows are info requests) ([scoreboard](docs/scoreboard.md#5-wait-time-medians-and-10-zip-coverage-730-day-window-through-nov-3-2026)) |
+| 10-ZIP random coverage | **78/80 (97.5%)** `(category, ZIP)` pairs have `n >= 10` | 10 unflagged Philadelphia ZIPs (`seed=42`, 2 sparse: `19103/abandoned_vehicle` `n=5`, `19115/vacant_lot` `n=7`) ([zip-coverage-2026-12-05.json](docs/measurements/zip-coverage-2026-12-05.json)) |
 | Wait time — potholes, ZIP 19143 | **24.14 days median (n=328)** vs **12.04 days citywide (n=8,988)** | Median, not mean; 730-day window ([median-table.json](docs/measurements/median-table.json)) |
-| Zero-shot baseline | **96.7% Top-1 (58/60)**, **100% Top-3 (60/60)** | Curated Wikimedia Commons cohort, 60 photos, 10/category, prompts v1 ([eval-zero-shot-2026-12-04.md](docs/measurements/eval-zero-shot-2026-12-04.md)) |
-| Locked independent test | **90.0% Top-1 (27/30)**, **100% Top-3 (30/30)**; Wilson 95% CI **74.4–96.5%** | Separate locked Commons test, 30 photos, 5/category ([train-report-2026-12-05.md](docs/measurements/train-report-2026-12-05.md)) |
-| Model selection | Linear probe **83.3% Top-1** on validation; final-layer projection **94.4%** — neither qualified | Validation gate required +5 points (**18/18**); two-stage/LoRA/CNN deferred ([model-study.md](docs/model-study.md)) |
+| Zero-shot baseline | **96.7% Top-1 (58/60)**, **100.0% Top-3 (60/60)** | Curated Wikimedia Commons cohort, `n=60` (10/category), prompts `v1` ([eval-zero-shot-2026-12-04.md](docs/measurements/eval-zero-shot-2026-12-04.md)) |
+| Locked independent test | **90.0% Top-1 (27/30)**, **100.0% Top-3 (30/30)**; Wilson 95% CI **74.4–96.5%** | Separate locked Commons test, `n=30` (5/category); weakest precision **71.4%** (`sidewalk`) ([train-report-2026-12-05.md](docs/measurements/train-report-2026-12-05.md)) |
+| Model selection | Linear probe **83.3% Top-1 (15/18)**; projection **94.4% (17/18)** — neither qualified | Validation gate required +5 points (`18/18`); two-stage/LoRA/CNN deferred ([model-study.md](docs/model-study.md)) |
 | API latency | Classify **64.2 ms p50** / **65.2 ms p95** (Linux); Nearby **29.2 ms p50**; History **6.8 ms p50** | Sequential loopback, `n=20`/endpoint; load **3.65 s** Linux / **11.00 s** Apple M1 ([api-benchmark-2026-12-05.md](docs/measurements/api-benchmark-2026-12-05.md)) |
 | Zero-shot CPU latency | Load **1.86 s**; inference **55.27 ms mean** / **61.37 ms p95** | Hosted Linux CPU, `n=66` ([eval-zero-shot-2026-12-04.md](docs/measurements/eval-zero-shot-2026-12-04.md)) |
 | Frontend smoke (local Chrome) | Saved demo **1,694.35 ms** first card; live OpenCLIP clicks **231.92–851.54 ms** (`n=5`) | Local Apple Silicon macOS headless Chrome; 4G not measured ([frontend-stage8-2026-12-05.md](docs/measurements/frontend-stage8-2026-12-05.md)) |
-| Text-only fallback (Stage 9) | **100.0% Top-1 (20/20)**, **100% Top-3 (20/20)** vs 95.0% keyword baseline | Separate text-mode benchmark, 20 descriptions across 8 v1 routes ([eval-text-2026-12-05.md](docs/measurements/eval-text-2026-12-05.md)) |
+| Text-only fallback (Stage 9) | **100.0% Top-1 (20/20)**, **100.0% Top-3 (20/20)** vs **95.0% (19/20)** keyword baseline | Separate text-mode benchmark, `n=20` descriptions across 8 v1 routes ([eval-text-2026-12-05.md](docs/measurements/eval-text-2026-12-05.md)) |
 
-*Scope: the **96.7%** and **90.0%** are on small, curated Wikimedia Commons cohorts (**60** and **30**
-photos). They are not accuracy on real Philadelphia reports — field collection is deferred, and
-capture conditions in real reports may differ. Match scores are uncalibrated. See
-[eval-zero-shot-2026-12-04.md](docs/measurements/eval-zero-shot-2026-12-04.md) and
-[train-report-2026-12-05.md](docs/measurements/train-report-2026-12-05.md).*
+*Worst confusion & scope:* On the `n=30` locked test, 2 of 3 errors confused `pothole` or
+`streetlight` with `sidewalk` (`71.4%` sidewalk precision; see [the full confusion matrix](docs/scoreboard.md#3-locked-test-confusion-matrix-n30-stage-6-zero-shot)).
+The **96.7%** and **90.0%** are on small, curated Wikimedia Commons cohorts (**60** and **30**
+photos) — not accuracy on real Philadelphia reports. Match scores are uncalibrated.
 
+<details>
+<summary>How to reproduce the measurements (3 commands)</summary>
+
+```sh
+python -m ml.evaluate --manifest "$FROZEN_DATASET/public_eval.csv" --images "$FROZEN_DATASET/images" --prompts v1 --model ViT-B-32 --output docs/measurements/eval-zero-shot.json
+python -m pipeline.ingest_311 --start 2026-10-01 --end 2026-11-01 --output-dir "$PRIVATE_OUTPUT"
+python -m scripts.benchmark_api --photo "$DEMO_PHOTO" --log "$API_LOG" --output docs/measurements/api-benchmark.json --nearby 39.934 -75.231
+```
+
+</details>
+
+[Full evaluation scoreboard](docs/scoreboard.md) ·
 [Results and errors](docs/measurements/eval-zero-shot-2026-12-04.md) ·
 [Evaluation method](docs/zero-shot.md) ·
 [Stage 6 measurements](docs/measurements/train-report-2026-12-05.md) ·
 [Study protocol](docs/model-study.md) ·
 [Measured median table](docs/measurements/median-table.json) ·
 [Backend measurements](docs/measurements/api-benchmark-2026-12-05.md) ·
-[Stage 8 frontend measurements](docs/measurements/frontend-stage8-2026-12-05.md)
+[Stage 8 frontend measurements](docs/measurements/frontend-stage8-2026-12-05.md) ·
+[Stage 9 text evaluation](docs/measurements/eval-text-2026-12-05.md)
 
 ## How it works
 
@@ -174,11 +190,18 @@ for this scaffold. [Node.js release schedule](https://nodejs.org/en/about/previo
   Ismam cannot self-collect right now. See [docs/photo-data-plan.md](docs/photo-data-plan.md),
   [docs/field-collection.md](docs/field-collection.md), and
   [docs/stage-0-5-audit.md](docs/stage-0-5-audit.md).
-- **CARTO photos exist (454,451 rows with `media_url`) but are not yet used** — decision pending on
-  whether Stage 4 switches to them.
+- **CARTO `media_url` attachments exist in the schema but are not yet audited or used** —
+  decision pending on whether Stage 4 switches to them.
 - **No precision / false-positive rate on real reports.** The **96.7%** and **90.0%** are on small
-  curated Commons cohorts (**60** / **30** photos). Real-report conditions may differ, and overlap
-  with CLIP's pretraining data is unknown ([eval-zero-shot-2026-12-04.md](docs/measurements/eval-zero-shot-2026-12-04.md)).
+  curated Commons cohorts (**60** / **30** photos); weakest locked-test precision is **71.4%**
+  (`sidewalk`, due to `pothole`/`streetlight -> sidewalk` confusions). Real-report conditions may
+  differ, and overlap with CLIP's pretraining data is unknown
+  ([scoreboard](docs/scoreboard.md#8-what-the-model-gets-wrong)).
+- **Sparse ZIPs (`n < 10`), text-mode limits, and unmeasured items.** **18** ZIP cohorts across the
+  citywide snapshot (and **2 of 80** pairs in the 10-ZIP sample) lack 10 closed cases and fall back
+  to citywide medians; text-only matching (`n=20`) uses hand-written prompts and is separate from
+  photo accuracy; Stage 11 pilot routing, 4G cellular latency, and Stage 12 hosting cost are **not
+  yet measured** ([scoreboard](docs/scoreboard.md#7-what-is-not-measured-yet)).
 - **The rejection rule is disabled for v1.** The experimental rule admitted **1 of 5** unsupported
   test photos, so it is off — residents must confirm every suggestion
   ([train-report-2026-12-05.md](docs/measurements/train-report-2026-12-05.md)). All **6**

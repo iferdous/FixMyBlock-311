@@ -10,6 +10,7 @@ smoke eval is planned for Stage 13 hardening.
 | Receipt | Stage | Date | Proves | Command |
 | --- | --- | --- | --- | --- |
 | [ingest-311.json](measurements/ingest-311.json) | Stage 1 | 2026-12-05 | Ingest counts, zero rejects, refresh idempotency | `python -m pipeline.ingest_311 --start 2026-10-01 --end 2026-11-01` |
+| [carto-source-audit.json](measurements/carto-source-audit.json) | Stage 1 | 2026-12-05 | 5,989,519 CARTO rows, 3,410,200 info requests (56.94%) | `python -m pipeline.ingest_311 --audit-only` |
 | [median-table.json](measurements/median-table.json) | Stage 2 | 2026-12-05 | 359 eligible ZIP cohorts, citywide medians, overall cohort | `python -m scripts.build_median_table --output-dir docs/measurements` |
 | [history-benchmark.json](measurements/history-benchmark.json) | Stage 2 | 2026-12-05 | PostGIS query p95, CARTO cross-checks, worked Woodland Ave radius checks | `python -m scripts.build_median_table --output-dir docs/measurements` |
 | [zip-coverage-2026-12-05.json](measurements/zip-coverage-2026-12-05.json) | Stage 10 | 2026-12-05 | 10-ZIP random cohort coverage (`n >= 10` vs sparse) | `python -m scripts.measure_zip_coverage` |
@@ -67,7 +68,9 @@ when prominent concrete paving or wide street framing outweighed the curbside de
 
 ## 5. Wait-time medians and 10-ZIP coverage (730-day window, through Nov 3, 2026)
 
-All figures below come from the restored **426,261-ticket** snapshot (`ingested_at: 2026-12-05T02:23:31Z`,
+All figures below come from the **5,989,519**-row CARTO source audit (`56.94%` / `3,410,200`
+filtered information requests, [carto-source-audit.json](measurements/carto-source-audit.json))
+and the restored **426,261-ticket** two-year snapshot (`ingested_at: 2026-12-05T02:23:31Z`,
 window `2024-11-03` to `2026-11-03`, [median-table.json](measurements/median-table.json) and
 [demo-cases.json](measurements/demo-cases.json)).
 
