@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ApiClientError,
   classifyPhoto,
+  classifyText,
   fetchHealth,
   fetchHistory,
   fetchNearby,
@@ -12,6 +13,7 @@ import { Footer } from "./components/Footer";
 import { Header } from "./components/Header";
 import { PhotoInput } from "./components/PhotoInput";
 import { RoutingCard } from "./components/RoutingCard";
+import { TextFallback } from "./components/TextFallback";
 import { TopThreeCard } from "./components/TopThreeCard";
 import { WaitTimeCard } from "./components/WaitTimeCard";
 import {
@@ -82,6 +84,11 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [isLoadingNearby, setIsLoadingNearby] = useState(false);
   const [nearbyError, setNearbyError] = useState<string | null>(null);
+
+  const [inputMode, setInputMode] = useState<"photo" | "text">("photo");
+  const [textDescription, setTextDescription] = useState("");
+  const [isTextMatching, setIsTextMatching] = useState(false);
+  const [textError, setTextError] = useState<string | null>(null);
 
   const objectUrlRef = useRef<string | null>(null);
   const lastUploadedFileRef = useRef<File | null>(null);
@@ -387,6 +394,79 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
     }
   }
 
+  function handleSwitchToText() {
+    setInputMode("text");
+    setActiveDemoId(null);
+    setClassify(null);
+    setHistory(null);
+    setNearby(null);
+    setLocation(null);
+    setHistoryError(null);
+    setNearbyError(null);
+    setTextError(null);
+  }
+
+  function handleSwitchToPhoto() {
+    setInputMode("photo");
+    setTextError(null);
+    void handleSelectDemo(DEMO_CASES[0]);
+  }
+
+  function handlePickMapLocation(coords: { lat: number; lon: number }) {
+    const nextLoc: LocationContext = {
+      lat: coords.lat,
+      lon: coords.lon,
+      zipCode: location?.zipCode ?? "",
+      label: `${coords.lat.toFixed(4)}, ${coords.lon.toFixed(4)}`,
+      source: "browser",
+    };
+    setLocation(nextLoc);
+    if (classify && apiMode === "live") {
+      void loadNearbyFor(selectedCategory, nextLoc, undefined);
+    }
+  }
+
+  async function handleSubmitText() {
+    if (!location) {
+      return;
+    }
+    const seq = ++requestSeqRef.current;
+    setIsTextMatching(true);
+    setTextError(null);
+    try {
+      const coords =
+        Number.isFinite(location.lat) && Number.isFinite(location.lon)
+          ? { lat: location.lat, lon: location.lon }
+          : null;
+      const result = await classifyText(textDescription, coords, apiBaseUrl);
+      if (requestSeqRef.current !== seq) {
+        return;
+      }
+      setClassify(result);
+      setSelectedCategory(result.top_category);
+      setApiMode("live");
+
+      const targetZip = location.zipCode || "19143";
+      await Promise.all([
+        loadHistoryFor(result.top_category, targetZip, undefined),
+        loadNearbyFor(result.top_category, location, undefined),
+      ]);
+    } catch (error) {
+      if (requestSeqRef.current !== seq) {
+        return;
+      }
+      setTextError(
+        error instanceof ApiClientError
+          ? error.userMessage
+          : "We couldn't match that description right now. Please try again.",
+      );
+    } finally {
+      if (requestSeqRef.current === seq) {
+        setIsTextMatching(false);
+      }
+    }
+  }
+
   const hasZipLocation = Boolean(location?.zipCode);
   const hasCoordinates = Boolean(
     location && Number.isFinite(location.lat) && Number.isFinite(location.lon),
@@ -408,25 +488,40 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
 
       <main className="workspace">
         <div className="answer-column">
-          <PhotoInput
-            demoCases={DEMO_CASES}
-            activeDemoId={activeDemoId}
-            previewUrl={previewUrl}
-            previewLabel={previewLabel}
-            previewCaption={previewCaption}
-            sourceAttribution={sourceAttribution}
-            location={location}
-            showLocationPrompt={showLocationPrompt}
-            isClassifying={isClassifying}
-            slowClassify={slowClassify}
-            uploadError={uploadError}
-            onSelectDemo={(item) => void handleSelectDemo(item)}
-            onSelectFile={(file) => void handleSelectFile(file)}
-            onRetryClassify={() => void handleRetryClassify()}
-            onShareGeolocation={handleShareGeolocation}
-            onSubmitZip={handleSubmitZip}
-            onSkipLocation={handleSkipLocation}
-          />
+          {inputMode === "photo" ? (
+            <PhotoInput
+              demoCases={DEMO_CASES}
+              activeDemoId={activeDemoId}
+              previewUrl={previewUrl}
+              previewLabel={previewLabel}
+              previewCaption={previewCaption}
+              sourceAttribution={sourceAttribution}
+              location={location}
+              showLocationPrompt={showLocationPrompt}
+              isClassifying={isClassifying}
+              slowClassify={slowClassify}
+              uploadError={uploadError}
+              onSelectDemo={(item) => void handleSelectDemo(item)}
+              onSelectFile={(file) => void handleSelectFile(file)}
+              onRetryClassify={() => void handleRetryClassify()}
+              onShareGeolocation={handleShareGeolocation}
+              onSubmitZip={handleSubmitZip}
+              onSkipLocation={handleSkipLocation}
+              onSwitchToText={handleSwitchToText}
+            />
+          ) : (
+            <TextFallback
+              description={textDescription}
+              location={location}
+              isMatching={isTextMatching}
+              error={textError}
+              onChangeDescription={setTextDescription}
+              onSubmitText={() => void handleSubmitText()}
+              onShareGeolocation={handleShareGeolocation}
+              onSubmitZip={handleSubmitZip}
+              onSwitchToPhoto={handleSwitchToPhoto}
+            />
+          )}
 
           {classify ? (
             <>
@@ -460,7 +555,11 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
         </div>
 
         <aside className="map-column" aria-label="Philadelphia nearby reports map">
-          <NearbyMap location={hasCoordinates ? location : null} nearby={nearby} />
+          <NearbyMap
+            location={hasCoordinates ? location : null}
+            nearby={nearby}
+            onPickLocation={inputMode === "text" ? handlePickMapLocation : undefined}
+          />
         </aside>
       </main>
 

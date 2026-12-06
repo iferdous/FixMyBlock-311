@@ -23,6 +23,7 @@ const NEARBY_LAYER_ID = "nearby-reports-layer";
 interface NearbyMapProps {
   location: LocationContext | null;
   nearby: NearbyResponse | null;
+  onPickLocation?: (coords: { lat: number; lon: number }) => void;
 }
 
 interface FeatureProps {
@@ -93,11 +94,13 @@ function supportsWebGL(): boolean {
   }
 }
 
-export function NearbyMap({ location, nearby }: NearbyMapProps) {
+export function NearbyMap({ location, nearby, onPickLocation }: NearbyMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const photoMarkerRef = useRef<Marker | null>(null);
   const popupRef = useRef<Popup | null>(null);
+  const onPickRef = useRef(onPickLocation);
+  onPickRef.current = onPickLocation;
   const [mapReady, setMapReady] = useState(false);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
 
@@ -201,6 +204,22 @@ export function NearbyMap({ location, nearby }: NearbyMapProps) {
       // Keep existing layers/markers functional even if remote vector tiles fail to fetch.
     });
 
+    map.on("click", (event) => {
+      if (!onPickRef.current) {
+        return;
+      }
+      const hitReports = map.getLayer(NEARBY_LAYER_ID)
+        ? map.queryRenderedFeatures(event.point, { layers: [NEARBY_LAYER_ID] })
+        : [];
+      if (hitReports.length > 0) {
+        return;
+      }
+      onPickRef.current({
+        lat: Number(event.lngLat.lat.toFixed(4)),
+        lon: Number(event.lngLat.lng.toFixed(4)),
+      });
+    });
+
     mapRef.current = map;
 
     return () => {
@@ -266,6 +285,15 @@ export function NearbyMap({ location, nearby }: NearbyMapProps) {
               <span className="mono">{geoJson.features.length}</span> (within{" "}
               <span className="mono">{nearby?.radius_m ?? 200} m</span>)
             </p>
+            {onPickLocation ? (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => onPickLocation({ lat: 39.945, lon: -75.229 })}
+              >
+                Use Woodland Ave &amp; S 49th St pin
+              </button>
+            ) : null}
           </div>
         ) : (
           <div ref={containerRef} className="map-canvas" data-testid="map-canvas" />

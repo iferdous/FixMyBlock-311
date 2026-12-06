@@ -21,6 +21,7 @@ interface PhotoInputProps {
   onShareGeolocation: () => void;
   onSubmitZip: (zipCode: string) => void;
   onSkipLocation: () => void;
+  onSwitchToText?: () => void;
 }
 
 export function PhotoInput({
@@ -41,6 +42,7 @@ export function PhotoInput({
   onShareGeolocation,
   onSubmitZip,
   onSkipLocation,
+  onSwitchToText,
 }: PhotoInputProps) {
   const [zipDraft, setZipDraft] = useState(location?.zipCode ?? "19143");
   const [zipError, setZipError] = useState<string | null>(null);
@@ -113,6 +115,14 @@ export function PhotoInput({
 
         <span className="muted">JPEG or PNG, max 10 MB. EXIF metadata is stripped before analysis.</span>
       </div>
+
+      {onSwitchToText ? (
+        <div>
+          <button type="button" className="mode-switch-link" onClick={onSwitchToText}>
+            No photo? Describe the problem instead →
+          </button>
+        </div>
+      ) : null}
 
       {previewUrl ? (
         <div className="active-photo-preview">
