@@ -109,7 +109,14 @@ def test_health_and_openapi(client):
     assert "SwaggerUIBundle" in docs.text and "/openapi.json" in docs.text
     schema = client.get("/openapi.json").json()
     assert schema["info"]["title"] == "FixMyBlock Philly"
-    assert set(schema["paths"]) == {"/health", "/classify", "/nearby", "/history", "/history/table"}
+    assert set(schema["paths"]) == {
+        "/health",
+        "/classify",
+        "/classify/text",
+        "/nearby",
+        "/history",
+        "/history/table",
+    }
     request = schema["paths"]["/classify"]["post"]["requestBody"]
     assert request["content"]["multipart/form-data"]["schema"]["properties"]["photo"]["format"] == (
         "binary"
