@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 
 import {
   ApiClientError,
@@ -23,8 +23,11 @@ import {
   getSavedHistory,
   getSavedNearby,
 } from "./demo";
-import { NearbyMap } from "./map";
 import { formatCategoryLabel, validatePhotoFile } from "./routes";
+
+const LazyNearbyMap = lazy(() =>
+  import("./map").then((module) => ({ default: module.NearbyMap })),
+);
 import type {
   ApiMode,
   ClassifyResponse,
@@ -349,8 +352,11 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
         };
         setLocation(nextLoc);
         setShowLocationPrompt(false);
-        if (apiMode === "live") {
+        if (apiMode === "live" && classify) {
           void loadNearbyFor(selectedCategory, nextLoc, undefined);
+          if (!history) {
+            void loadHistoryFor(selectedCategory, nextLoc.zipCode || "19143", undefined);
+          }
         }
       },
       () => {
@@ -373,11 +379,13 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
     setLocation(nextLoc);
     setShowLocationPrompt(false);
     setNearby(null);
-    void loadHistoryFor(
-      selectedCategory,
-      zipCode,
-      activeDemoId ? findDemoCase(activeDemoId) : undefined,
-    );
+    if (classify) {
+      void loadHistoryFor(
+        selectedCategory,
+        zipCode,
+        activeDemoId ? findDemoCase(activeDemoId) : undefined,
+      );
+    }
   }
 
   function handleSkipLocation() {
@@ -514,6 +522,7 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
               description={textDescription}
               location={location}
               isMatching={isTextMatching}
+              apiOffline={apiMode === "demo"}
               error={textError}
               onChangeDescription={setTextDescription}
               onSubmitText={() => void handleSubmitText()}
@@ -555,11 +564,20 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
         </div>
 
         <aside className="map-column" aria-label="Philadelphia nearby reports map">
-          <NearbyMap
-            location={hasCoordinates ? location : null}
-            nearby={nearby}
-            onPickLocation={inputMode === "text" ? handlePickMapLocation : undefined}
-          />
+          <Suspense
+            fallback={
+              <section className="card" aria-label="Loading map">
+                <p className="card-kicker">Nearby context map</p>
+                <div className="map-shell map-fallback-box">Loading interactive map…</div>
+              </section>
+            }
+          >
+            <LazyNearbyMap
+              location={hasCoordinates ? location : null}
+              nearby={nearby}
+              onPickLocation={inputMode === "text" ? handlePickMapLocation : undefined}
+            />
+          </Suspense>
         </aside>
       </main>
 

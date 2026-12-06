@@ -247,7 +247,8 @@ test("text-only fallback matches description + picked location and renders Text 
   fireEvent.change(textarea, { target: { value: "Trash truck skipped our block this morning" } });
 
   // Pick location via the non-WebGL map fallback pin button
-  fireEvent.click(screen.getByRole("button", { name: /Use Woodland Ave/ }));
+  const pinButton = await screen.findByRole("button", { name: /Use Woodland Ave/ });
+  fireEvent.click(pinButton);
   fireEvent.click(screen.getByRole("button", { name: "Match category →" }));
 
   await waitFor(() => {
@@ -257,4 +258,17 @@ test("text-only fallback matches description + picked location and renders Text 
   expect(screen.getByRole("heading", { name: "How long does it usually take?" })).toBeTruthy();
   expect(screen.getByRole("heading", { name: "Was it already reported?" })).toBeTruthy();
   expect(screen.getByText(/Text match Top-1 100\.0%/)).toBeTruthy();
+});
+
+test("entering a ZIP in text mode before matching does not fetch stale history", () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+
+  render(<App initialMode="live" apiBaseUrl="http://127.0.0.1:8000" />);
+
+  fireEvent.click(screen.getByRole("button", { name: /No photo\? Describe the problem instead/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Use ZIP" }));
+
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(screen.getByText(/ZIP 19143/)).toBeTruthy();
 });

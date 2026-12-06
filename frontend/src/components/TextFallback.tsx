@@ -6,6 +6,7 @@ interface TextFallbackProps {
   description: string;
   location: LocationContext | null;
   isMatching: boolean;
+  apiOffline?: boolean;
   error: string | null;
   onChangeDescription: (value: string) => void;
   onSubmitText: () => void;
@@ -18,6 +19,7 @@ export function TextFallback({
   description,
   location,
   isMatching,
+  apiOffline = false,
   error,
   onChangeDescription,
   onSubmitText,
@@ -60,6 +62,13 @@ export function TextFallback({
       <h2 id="text-fallback-heading" className="card-title">
         Describe the problem on your block
       </h2>
+
+      {apiOffline ? (
+        <p className="alert alert--info" role="note" style={{ marginTop: 0 }}>
+          Live API is disconnected — text matching needs the local backend running, or switch back
+          to the saved demo photos.
+        </p>
+      ) : null}
 
       <form className="text-fallback-form" onSubmit={handleSubmit}>
         <label htmlFor="text-description-input" className="muted">
