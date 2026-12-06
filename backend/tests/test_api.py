@@ -116,6 +116,7 @@ def test_health_and_openapi(client):
         "/nearby",
         "/history",
         "/history/table",
+        "/pilot/feedback",
     }
     request = schema["paths"]["/classify"]["post"]["requestBody"]
     assert request["content"]["multipart/form-data"]["schema"]["properties"]["photo"]["format"] == (

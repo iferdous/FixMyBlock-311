@@ -21,6 +21,7 @@ from .config import Settings
 from .database import CACHE_SECONDS, Database
 from .errors import ApiError, error_response, install_error_handlers
 from .limits import SlidingWindow
+from .pilot import PilotLog
 from .routing import resident_routes
 from .schemas import (
     ClassifyResponse,
@@ -28,6 +29,8 @@ from .schemas import (
     HealthResponse,
     HistoryTableResponse,
     NearbyResponse,
+    PilotFeedbackRequest,
+    PilotFeedbackResponse,
     TextClassifyRequest,
     WaitTimeResponse,
     ZipCode,
@@ -109,6 +112,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         app.state.routes = resident_routes()
         app.state.database = Database(settings.database_url)
+        app.state.pilot_log = PilotLog(settings.pilot_log_path)
         app.state.inference_slots = Semaphore(2)
         app.state.classifier = await run_in_threadpool(load_classifier, settings)
         yield
@@ -278,6 +282,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         result = database.history_table(get_routes(request), limit, offset)
         response.headers["Cache-Control"] = HISTORY_CACHE
         return result
+
+    @app.post(
+        "/pilot/feedback",
+        summary="Record anonymous Stage 11 pilot routing feedback",
+    )
+    def pilot_feedback(
+        request: Request,
+        response: Response,
+        body: PilotFeedbackRequest,
+    ) -> PilotFeedbackResponse:
+        """Record anonymous category-agreement verdicts without storing location or photos."""
+        history_limit.check(request)
+        category_route(request, body.top_category)
+        category_route(request, body.selected_category)
+        response.headers["Cache-Control"] = "no-store"
+        return request.app.state.pilot_log.record(body)
 
     return app
 
