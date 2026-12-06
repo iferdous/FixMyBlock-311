@@ -1,0 +1,58 @@
+name: Weekly 311 refresh
+
+on:
+  schedule:
+    # Weekly every Sunday at 06:00 UTC. GitHub's workflow failure email alerts on errors.
+    - cron: "0 6 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Install ingest and history query dependencies
+        run: |
+          awk '/^(httpx|psycopg|psycopg-binary|python-dotenv|fastapi|pydantic|pydantic-settings)==/' \
+            requirements.txt > "$RUNNER_TEMP/refresh-requirements.txt"
+          python -m pip install -c requirements.txt -r "$RUNNER_TEMP/refresh-requirements.txt"
+      - name: Verify DATABASE_URL secret is configured
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "${DATABASE_URL:-}" ]; then
+            echo "::error::Set the DATABASE_URL repository secret before running weekly 311 refresh."
+            exit 1
+          fi
+      - name: Run idempotent 311 refresh and median verification
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          refresh_dir="$RUNNER_TEMP/refresh"
+          mkdir -p "$refresh_dir"
+          receipt_path="$(python -m pipeline.refresh_311 --output-dir "$refresh_dir" | tail -n 1)"
+          as_of="$(python -c 'import json, sys; print(json.load(open(sys.argv[1]))["plan"]["source"]["latest_created"])' "$receipt_path")"
+          python -m scripts.build_median_table --reference-at "$as_of" \
+            --revision "$GITHUB_SHA" --output-dir "$refresh_dir"
+          today="$(date -u +%Y-%m-%d)"
+          python -m scripts.record_refresh --receipt "$receipt_path" \
+            --medians "$refresh_dir/median-table.json" \
+            --date "$today" \
+            --output "$refresh_dir/refresh-${today}.md"
+          cat "$refresh_dir/refresh-${today}.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload weekly refresh receipt
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: weekly-refresh-receipt
+          path: ${{ runner.temp }}/refresh/refresh-*.md
+          if-no-files-found: error
+          retention-days: 30
