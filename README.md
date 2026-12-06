@@ -4,8 +4,8 @@
 > category, how long it usually takes to close in your ZIP, and whether that block was already reported.
 > You confirm the category; the city does the fixing.
 
-**Status** · Stage 8 of 15 — React frontend + MapLibre map ready, zero-shot OpenCLIP suggestions with
-resident confirmation. Pre-release.
+**Status** · Stage 9 of 15 — React frontend + MapLibre map + official Philly311 link-out and text-only
+fallback ready, zero-shot OpenCLIP suggestions with resident confirmation. Pre-release.
 
 [![CI](https://github.com/iferdous/FixMyBlock-311/actions/workflows/ci.yml/badge.svg)](https://github.com/iferdous/FixMyBlock-311/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11-blue)
@@ -68,6 +68,7 @@ the report through the city's own service.*
 | API latency | Classify **64.2 ms p50** / **65.2 ms p95** (Linux); Nearby **29.2 ms p50**; History **6.8 ms p50** | Sequential loopback, `n=20`/endpoint; load **3.65 s** Linux / **11.00 s** Apple M1 ([api-benchmark-2026-12-05.md](docs/measurements/api-benchmark-2026-12-05.md)) |
 | Zero-shot CPU latency | Load **1.86 s**; inference **55.27 ms mean** / **61.37 ms p95** | Hosted Linux CPU, `n=66` ([eval-zero-shot-2026-12-04.md](docs/measurements/eval-zero-shot-2026-12-04.md)) |
 | Frontend smoke (local Chrome) | Saved demo **1,694.35 ms** first card; live OpenCLIP clicks **231.92–851.54 ms** (`n=5`) | Local Apple Silicon macOS headless Chrome; 4G not measured ([frontend-stage8-2026-12-05.md](docs/measurements/frontend-stage8-2026-12-05.md)) |
+| Text-only fallback (Stage 9) | **100.0% Top-1 (20/20)**, **100% Top-3 (20/20)** vs 95.0% keyword baseline | Separate text-mode benchmark, 20 descriptions across 8 v1 routes ([eval-text-2026-12-05.md](docs/measurements/eval-text-2026-12-05.md)) |
 
 *Scope: the **96.7%** and **90.0%** are on small, curated Wikimedia Commons cohorts (**60** and **30**
 photos). They are not accuracy on real Philadelphia reports — field collection is deferred, and
@@ -101,10 +102,11 @@ flowchart LR
 - **Route** (`backend/app/routing.py`) — confirmed category → exact 311 service type + department.
 - **History** (`backend/app/history.py`, `pipeline/`) — PostGIS medians by category/ZIP with `n`,
   nearby **200 m / 90 days**. Snapshot through Nov 3, 2026.
-- **API** (`backend/app/main.py`) — FastAPI, `POST /classify`, `GET /nearby`, `GET /history`, `429`
-  with `Retry-After`, EXIF stripped in memory.
+- **API** (`backend/app/main.py`) — FastAPI, `POST /classify`, `POST /classify/text`, `GET /nearby`,
+  `GET /history`, `429` with `Retry-After`, EXIF stripped in memory.
 - **Frontend** (`frontend/src/`) — React + TypeScript + Vite + MapLibre GL JS, 6 demo photos,
-  `"Saved demo only"` badge when the live API is down.
+  `"Report to Philly 311 →"` + `"Copy category name"`, text-only fallback, `"Saved demo only"` badge
+  when the live API is down.
 
 [Architecture choices](docs/architecture.md)
 
@@ -183,8 +185,9 @@ for this scaffold. [Node.js release schedule](https://nodejs.org/en/about/previo
   unsupported controls in the baseline received a forced supported label.
 - **Match scores are not probabilities.** They are uncalibrated cosine-similarity scores. The UI
   shows them as match scores, never as `"71% sure"`.
-- **No filing on your behalf.** FixMyBlock routes and links out to the city's own service (next:
-  Stage 9 link-out verification + text-only fallback). It does not submit a report for you.
+- **No filing on your behalf.** FixMyBlock routes and links out to
+  [the official Philly311 portal](docs/link-out.md) with a copy-category button (next: Stage 10
+  evaluation scoreboard). It does not submit a report for you.
 - **No live public demo yet.** The app runs locally via `npm --prefix frontend run dev` and
   `.venv/bin/python -B -m backend.app`.
 - **The city rebuilt its own 311 app.** FixMyBlock is not a 311 replacement — the edge is
@@ -228,8 +231,8 @@ npm --prefix frontend run build
 ```
 
 See [docs/actions.md](docs/actions.md) for workflow reliability and reruns. On the latest checks,
-pytest passes **136** unit/contract tests (`12` integration tests require PostGIS/network) and
-Vitest passes **18** frontend tests across **5** files.
+pytest passes **142** unit/contract tests (`12` integration tests require PostGIS/network) and
+Vitest passes **19** frontend tests across **5** files.
 
 <details>
 <summary>Name check — why "FixMyBlock Philly"</summary>
