@@ -27,6 +27,15 @@ class Settings(BaseSettings):
     eval_receipt: Path = ROOT / "docs/measurements/train-report-2026-12-05.json"
     allowed_origins: Annotated[tuple[str, ...], NoDecode] = ("http://localhost:5173",)
     clip_threads: int = Field(default=2, ge=1, le=16)
+    official_311_form_url: str = "https://iframe.publicstuff.com/#?client_id=242"
+
+    @field_validator("official_311_form_url")
+    @classmethod
+    def require_https_form_url(cls, value: str) -> str:
+        url = urlsplit(value.strip())
+        if url.scheme != "https" or not url.hostname:
+            raise ValueError("OFFICIAL_311_FORM_URL must be an HTTPS URL with a valid hostname.")
+        return value.strip()
 
     @field_validator("allowed_origins", mode="before")
     @classmethod
