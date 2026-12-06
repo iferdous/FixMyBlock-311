@@ -93,6 +93,46 @@ export async function classifyPhoto(
   }
 }
 
+export async function classifyText(
+  description: string,
+  location?: { lat?: number; lon?: number } | null,
+  baseUrl?: string,
+  signal?: AbortSignal,
+): Promise<ClassifyResponse> {
+  const payload: { description: string; lat?: number; lon?: number } = {
+    description: description.trim(),
+  };
+  if (
+    location &&
+    Number.isFinite(location.lat) &&
+    Number.isFinite(location.lon)
+  ) {
+    payload.lat = location.lat;
+    payload.lon = location.lon;
+  }
+  try {
+    const response = await fetch(`${resolveApiBaseUrl(baseUrl)}/classify/text`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal,
+    });
+    return await parseJsonResponse<ClassifyResponse>(
+      response,
+      "We couldn't match that description right now. Please try again.",
+    );
+  } catch (error) {
+    if (error instanceof ApiClientError) {
+      throw error;
+    }
+    throw new ApiClientError(
+      0,
+      "NETWORK_ERROR",
+      "Text matching requires the live API, which is currently unavailable. Connect the local API or switch back to the saved demo photos.",
+    );
+  }
+}
+
 export async function fetchNearby(
   category: string,
   lat: number | null | undefined,

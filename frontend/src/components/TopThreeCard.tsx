@@ -14,17 +14,28 @@ export function TopThreeCard({
 }: TopThreeCardProps) {
   const topScore = classify.predictions[0]?.match_score ?? 0;
   const lowConfidence = topScore < 0.5;
+  const isTextMode = classify.match_mode === "text";
 
   return (
     <section className="card" aria-labelledby="top-three-heading">
-      <p className="card-kicker">Step 2 · Confirm the category</p>
+      <p className="card-kicker">
+        {isTextMode
+          ? "Text match — based on your description, not a photo"
+          : "Step 2 · Confirm the category"}
+      </p>
       <h2 id="top-three-heading" className="card-title">
-        What is it?
+        {isTextMode ? "Text match — what could it be?" : "What is it?"}
       </h2>
 
       {lowConfidence ? (
-        <div className="alert alert--warning" role="alert" style={{ marginTop: 0, marginBottom: "0.75rem" }}>
-          The model isn&apos;t sure — check the top 3 below and pick the one that looks right.
+        <div
+          className="alert alert--warning"
+          role="alert"
+          style={{ marginTop: 0, marginBottom: "0.75rem" }}
+        >
+          {isTextMode
+            ? "Text matching is less accurate than photo matching — check the top 3 and pick the one that looks right."
+            : "The model isn't sure — check the top 3 below and pick the one that looks right."}
         </div>
       ) : null}
 
