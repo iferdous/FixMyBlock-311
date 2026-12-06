@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest";
 
 import { DuplicatesCard } from "./DuplicatesCard";
+import { PilotFeedbackBar } from "./PilotFeedbackBar";
 import { RoutingCard } from "./RoutingCard";
 import { TopThreeCard } from "./TopThreeCard";
 import { WaitTimeCard } from "./WaitTimeCard";
@@ -196,4 +197,90 @@ test("RoutingCard shows portal category, copy button with 2s Copied state, and n
   });
   expect(screen.getByRole("button", { name: "Copy category name" })).toBeTruthy();
   vi.useRealTimers();
+});
+
+test("PilotFeedbackBar rejects non-anonymous IDs and sends live /pilot/feedback payload", async () => {
+  const fetchMock = vi.fn().mockResolvedValue(
+    new Response(
+      JSON.stringify({
+        recorded: true,
+        feedback_id: "fb-9",
+        persisted: true,
+        top3_saved: true,
+      }),
+      { status: 200 },
+    ),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+
+  render(
+    <PilotFeedbackBar
+      apiMode="live"
+      apiBaseUrl="http://127.0.0.1:8000"
+      sourceMode="upload"
+      topCategory="pothole"
+      selectedCategory="sidewalk"
+      modelVersion="clip-ViT-B-32-zero-shot-prompts-v1"
+      clicked311={true}
+      caseKey={1}
+    />,
+  );
+
+  const idInput = screen.getByLabelText("Anonymous pilot participant ID");
+  fireEvent.change(idInput, { target: { value: "Ismam" } });
+  fireEvent.click(screen.getByRole("button", { name: "No" }));
+
+  expect(screen.getByRole("alert").textContent).toContain("P01–P20");
+  expect(fetchMock).not.toHaveBeenCalled();
+
+  fireEvent.change(idInput, { target: { value: "P07" } });
+  fireEvent.change(screen.getByLabelText("Optional pilot note"), {
+    target: { value: "sidewalk sunken" },
+  });
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "No" }));
+  });
+
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+  expect(JSON.parse(String(init.body))).toEqual({
+    participant_id: "P07",
+    source_mode: "upload",
+    top_category: "pothole",
+    selected_category: "sidewalk",
+    verdict: "no",
+    clicked_311: true,
+    note: "sidewalk sunken",
+  });
+  expect(screen.getByRole("status").textContent).toContain("Top-3 choice saved.");
+  vi.unstubAllGlobals();
+});
+
+test("PilotFeedbackBar copies formatted markdown row in saved demo mode", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText },
+  });
+
+  render(
+    <PilotFeedbackBar
+      apiMode="demo"
+      sourceMode="demo"
+      topCategory="graffiti"
+      selectedCategory="graffiti"
+      modelVersion="clip-ViT-B-32-zero-shot-prompts-v1"
+      clicked311={false}
+      caseKey={2}
+    />,
+  );
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+  });
+
+  expect(writeText).toHaveBeenCalledTimes(1);
+  expect(String(writeText.mock.calls[0][0])).toContain("| graffiti | yes | graffiti | no |");
+  expect(screen.getByRole("status").textContent).toContain("Saved demo mode");
 });

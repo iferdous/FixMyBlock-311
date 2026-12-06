@@ -1,6 +1,13 @@
 import { afterEach, expect, test, vi } from "vitest";
 
-import { ApiClientError, classifyPhoto, fetchHealth, fetchHistory, fetchNearby } from "./api";
+import {
+  ApiClientError,
+  classifyPhoto,
+  fetchHealth,
+  fetchHistory,
+  fetchNearby,
+  submitPilotFeedback,
+} from "./api";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -81,4 +88,42 @@ test("fetchNearby omits coordinates when null and fetchHealth disables cache", a
 
   await fetchHealth("http://127.0.0.1:8000");
   expect(fetchMock.mock.calls[1][1]).toMatchObject({ cache: "no-store" });
+});
+
+test("submitPilotFeedback posts JSON to /pilot/feedback", async () => {
+  const fetchMock = vi.fn().mockResolvedValue(
+    new Response(
+      JSON.stringify({
+        recorded: true,
+        feedback_id: "fb-1",
+        persisted: true,
+        top3_saved: true,
+      }),
+      { status: 200 },
+    ),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+
+  const res = await submitPilotFeedback(
+    {
+      participant_id: "P05",
+      source_mode: "upload",
+      top_category: "pothole",
+      selected_category: "sidewalk",
+      verdict: "no",
+      clicked_311: true,
+      note: "curb sinking",
+    },
+    "http://127.0.0.1:8000/",
+  );
+
+  expect(res.top3_saved).toBe(true);
+  const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+  expect(url).toBe("http://127.0.0.1:8000/pilot/feedback");
+  expect(init.method).toBe("POST");
+  expect(JSON.parse(String(init.body))).toMatchObject({
+    participant_id: "P05",
+    verdict: "no",
+    clicked_311: true,
+  });
 });
