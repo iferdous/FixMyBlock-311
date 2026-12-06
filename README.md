@@ -254,8 +254,8 @@ npm --prefix frontend run build
 ```
 
 See [docs/actions.md](docs/actions.md) for workflow reliability and reruns. On the latest checks,
-pytest passes **142** unit/contract tests (`12` integration tests require PostGIS/network) and
-Vitest passes **19** frontend tests across **5** files.
+pytest passes **145** unit/contract tests (`12` integration tests require PostGIS/network) and
+Vitest passes **20** frontend tests across **5** files.
 
 <details>
 <summary>Name check — why "FixMyBlock Philly"</summary>
