@@ -77,3 +77,23 @@ def rank_photo(model, feature: torch.Tensor, text_embeddings: dict) -> list[tupl
 
 def classify_photo(model, preprocess, image_path: Path, text_embeddings: dict):
     return rank_photo(model, encode_photo(model, preprocess, image_path), text_embeddings)
+
+
+@torch.inference_mode()
+def classify_text(
+    model,
+    tokenizer,
+    description: str,
+    text_embeddings: dict,
+    *,
+    temperature: float = 12.0,
+) -> list[tuple[str, float]]:
+    """Rank resident text descriptions against pre-encoded text-mode category prompts."""
+    device = model.logit_scale.device
+    feature = F.normalize(model.encode_text(tokenizer([description]).to(device)).float(), dim=-1)
+    categories = tuple(text_embeddings)
+    logits = torch.stack(tuple(text_embeddings.values())) @ feature.squeeze(0)
+    # Text-to-text cosine similarities are denser than image-text cosines, so use a
+    # gentle fixed softmax temperature rather than the ~100 image-text logit scale.
+    scores = (logits * temperature).softmax(dim=0).tolist()
+    return sorted(zip(categories, scores, strict=True), key=lambda match: (-match[1], match[0]))
