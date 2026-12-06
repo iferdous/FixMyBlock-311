@@ -4,9 +4,9 @@
 > category, how long it usually takes to close in your ZIP, and whether that block was already reported.
 > You confirm the category; the city does the fixing.
 
-**Status** · Stage 11 prep ready — Philly pilot runbook ([pilot docs](docs/pilot/README.md)), anonymous
-`POST /pilot/feedback` instrumentation, React check-in bar, and summary tooling ready (2-week
-Philly user pilot pending Stage 12 deployment). Pre-release.
+**Status** · Stage 12 deploy configs ready — `backend/Dockerfile`, `fly.toml` + co-located PostGIS
+Compose, `vercel.json` + GitHub Pages workflow, weekly 311 refresh workflow, and [ops/cost guide](docs/ops.md)
+verified (live cloud provisioning pending owner billing/login sign-off). Pre-release.
 
 [![CI](https://github.com/iferdous/FixMyBlock-311/actions/workflows/ci.yml/badge.svg)](https://github.com/iferdous/FixMyBlock-311/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11-blue)
@@ -230,7 +230,32 @@ for this scaffold. [Node.js release schedule](https://nodejs.org/en/about/previo
 [Photo plan](docs/photo-data-plan.md) ·
 [Labelling guide](ml/LABELLING.md) ·
 [Privacy rules](docs/privacy.md) ·
-[Project budget](docs/budget.md)
+[Project budget](docs/budget.md) ·
+[Operations & deploy guide](docs/ops.md)
+
+## Deployment & monthly cost (verified Dec 5, 2026)
+
+Hosting configs are ready for **Vercel Hobby** (primary static frontend + per-PR preview URLs) and
+**GitHub Pages** (fallback), paired with **Fly.io** (`shared-cpu-1x`, 1 GB RAM + 512 MB swap)
+running the containerized FastAPI + OpenCLIP service alongside a co-located Postgres + PostGIS
+instance. Full commands, `fly logs`, UptimeRobot 5-minute `/health` setup, and the weekly 311
+refresh runbook live in [docs/ops.md](docs/ops.md).
+
+| Service | Provider | Plan | Cost / month (verified Dec 5, 2026) | If it grows |
+| --- | --- | --- | --- | --- |
+| Frontend (primary) | Vercel | Hobby (personal, non-commercial) | **$0** | 100 GB bandwidth / 1M edge reqs; Pro is $20/mo |
+| Frontend (fallback) | GitHub Pages | Free (`.github/workflows/pages.yml`) | **$0** | 1 GB site / 100 GB soft bandwidth; no PR previews |
+| API + Co-located DB | Fly.io (`ewr`) | `shared-cpu-1x`, 1 GB RAM + 512 MB swap | **~$6.70** | Extra RAM +$6.00/GB/mo; shared VM crash affects both API & DB |
+| Persistent cache & DB volume | Fly.io Volumes | 10 GB (`fixmyblock_data`, $0.15/GB/mo) | **~$1.50** | Expand at $0.15/GB/mo; HF weights stay off git |
+| Uptime monitor | UptimeRobot | Free (5-min `/health` ping, email alert) | **$0** | 60-sec interval requires paid tier |
+| **Total (planned)** | | **Within $0–$10/mo target** | **~$8.20 / mo** | Pending owner billing approval before provisioning |
+
+**One-command manual 311 refresh** (automated every Sunday `06:00 UTC` by
+[weekly-refresh.yml](.github/workflows/weekly-refresh.yml)):
+
+```bash
+DATABASE_URL="postgresql://..." .venv/bin/python -m pipeline.refresh_311 --output-dir /tmp/fixmyblock-refresh
+```
 
 ## Project structure
 
@@ -255,7 +280,7 @@ npm --prefix frontend run build
 ```
 
 See [docs/actions.md](docs/actions.md) for workflow reliability and reruns. On the latest checks,
-pytest passes **156** unit/contract tests (`12` integration tests require PostGIS/network) and
+pytest passes **163** unit/contract tests (`12` integration tests require PostGIS/network) and
 Vitest passes **23** frontend tests across **5** files.
 
 <details>
