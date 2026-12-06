@@ -7,7 +7,7 @@ src = [".", "backend", "ml"]
 select = ["E", "F", "I", "UP"]
 
 [tool.pytest.ini_options]
-testpaths = ["backend/tests", "ml"]
+testpaths = ["backend/tests", "ml", "scripts"]
 pythonpath = [".", "backend", "ml"]
 markers = ["integration: requires a PostGIS database or external network access"]
 addopts = "-m 'not integration'"
