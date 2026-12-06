@@ -191,7 +191,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 clean = await run_in_threadpool(clean_image, photo.file, photo.content_type)
             with clean:
                 result = await run_in_threadpool(
-                    build_suggestions, classifier, clean, get_routes(request), start
+                    build_suggestions,
+                    classifier,
+                    clean,
+                    get_routes(request),
+                    start,
+                    settings.official_311_form_url,
                 )
         response.headers["Cache-Control"] = "no-store"
         return result

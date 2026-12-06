@@ -16,7 +16,7 @@ from ml.prompts import CLIP_MODEL, CLIP_PRETRAINED, PROMPT_VERSIONS
 
 from .config import Settings
 from .errors import ApiError
-from .routing import ResidentRoute
+from .routing import ResidentRoute, official_report_url
 from .schemas import ClassifyResponse, Prediction
 
 LOGGER = logging.getLogger(__name__)
@@ -85,6 +85,7 @@ def build_suggestions(
     photo: Image.Image,
     routes: dict[str, ResidentRoute],
     started: float,
+    form_url: str = "https://iframe.publicstuff.com/#?client_id=242",
 ) -> ClassifyResponse:
     top = classifier.rank(photo)[:3]
     if len({category for category, _ in top}) != 3:
@@ -101,6 +102,7 @@ def build_suggestions(
             Prediction(
                 category=category,
                 service_name=route.service_name,
+                portal_category=route.portal_category or route.service_name,
                 agency=route.agency,
                 match_score=score,
                 rank=rank,
@@ -108,12 +110,15 @@ def build_suggestions(
         )
 
     first = predictions[0]
+    first_route = routes[first.category]
     response = ClassifyResponse(
         predictions=predictions,
         top_category=first.category,
         service_name=first.service_name,
+        portal_category=first.portal_category,
         agency=first.agency,
-        what_happens_next=routes[first.category].what_happens_next,
+        what_happens_next=first_route.what_happens_next,
+        report_url=official_report_url(form_url),
         model_version=MODEL_VERSION,
         eval_note=classifier.eval_note,
         eval_n=classifier.eval_n,

@@ -26,6 +26,7 @@ class HealthResponse(BaseModel):
 class Prediction(BaseModel):
     category: str
     service_name: str
+    portal_category: str = ""
     agency: str
     match_score: float = Field(
         ge=0, le=1, description="Relative match score across supported labels."
@@ -37,8 +38,10 @@ class ClassifyResponse(BaseModel):
     predictions: list[Prediction] = Field(min_length=3, max_length=3)
     top_category: str
     service_name: str
+    portal_category: str = ""
     agency: str
     what_happens_next: str
+    report_url: str
     model_version: str
     eval_note: str
     eval_n: Count | None
