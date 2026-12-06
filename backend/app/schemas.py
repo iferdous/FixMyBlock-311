@@ -137,3 +137,28 @@ class HistoryTableResponse(HistoryWindow):
     total_count: Count
     limit: int
     offset: Count
+
+
+class PilotFeedbackRequest(BaseModel):
+    participant_id: str | None = Field(default=None, pattern=r"^P(0[1-9]|1[0-9]|20)$")
+    source_mode: Literal["demo", "upload", "text"]
+    top_category: str
+    selected_category: str
+    verdict: Literal["yes", "no", "not_sure"]
+    clicked_311: bool = False
+    note: str | None = Field(default=None, max_length=240)
+
+    @field_validator("note")
+    @classmethod
+    def normalize_note(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = " ".join(value.split())
+        return cleaned or None
+
+
+class PilotFeedbackResponse(BaseModel):
+    recorded: Literal[True] = True
+    feedback_id: str
+    persisted: bool
+    top3_saved: bool

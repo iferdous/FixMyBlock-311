@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     fixmyblock_root: Path | None = None
     eval_receipt: Path = ROOT / "docs/measurements/train-report-2026-12-05.json"
     text_eval_receipt: Path = ROOT / "docs/measurements/eval-text-2026-12-05.json"
+    pilot_log_path: Path | None = None
     allowed_origins: Annotated[tuple[str, ...], NoDecode] = ("http://localhost:5173",)
     clip_threads: int = Field(default=2, ge=1, le=16)
     official_311_form_url: str = "https://iframe.publicstuff.com/#?client_id=242"
