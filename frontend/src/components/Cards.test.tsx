@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { DuplicatesCard } from "./DuplicatesCard";
@@ -166,8 +166,34 @@ test("DuplicatesCard never shows fake 0 nearby when location is missing", () => 
   expect(screen.queryByText(/0 nearby/i)).toBeNull();
 });
 
-test("RoutingCard shows exact Philly311 service, agency, and non-filing honesty copy", () => {
+test("RoutingCard shows portal category, copy button with 2s Copied state, and non-filing honesty copy", async () => {
+  vi.useFakeTimers();
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText },
+  });
+
   render(<RoutingCard selectedCategory="abandoned_vehicle" />);
   expect(screen.getByText("Philadelphia Police Department")).toBeTruthy();
+  expect(screen.getByText("Abandoned Automobile")).toBeTruthy();
   expect(screen.getByText(/FixMyBlock does not file this report for you/)).toBeTruthy();
+
+  const reportLink = screen.getByRole("link", { name: /Report to Philly 311/ });
+  expect(reportLink.getAttribute("href")).toBe("https://iframe.publicstuff.com/#?client_id=242");
+  expect(reportLink.getAttribute("target")).toBe("_blank");
+
+  const copyBtn = screen.getByRole("button", { name: "Copy category name" });
+  await act(async () => {
+    fireEvent.click(copyBtn);
+    await Promise.resolve();
+  });
+  expect(writeText).toHaveBeenCalledWith("Abandoned Automobile");
+  expect(screen.getByRole("button", { name: "Copied ✓" })).toBeTruthy();
+
+  await act(async () => {
+    vi.advanceTimersByTime(2050);
+  });
+  expect(screen.getByRole("button", { name: "Copy category name" })).toBeTruthy();
+  vi.useRealTimers();
 });

@@ -138,3 +138,123 @@ test("shows independent WaitTime card error without hiding Top-3 or Routing card
   expect(screen.getByRole("heading", { name: "Where does it go?" })).toBeTruthy();
   expect(screen.getByText("No similar reports nearby in the last 90 days.")).toBeTruthy();
 });
+
+test("text-only fallback matches description + picked location and renders Text match cards", async () => {
+  const fetchMock = vi.fn((input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith("/classify/text")) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            predictions: [
+              {
+                category: "missed_trash",
+                service_name: "Rubbish/Recyclable Material Collection",
+                portal_category: "Rubbish Collection",
+                agency: "Department of Sanitation",
+                match_score: 0.78,
+                rank: 1,
+              },
+              {
+                category: "illegal_dumping",
+                service_name: "Illegal Dumping",
+                portal_category: "Illegal Dumping",
+                agency: "Department of Sanitation",
+                match_score: 0.14,
+                rank: 2,
+              },
+              {
+                category: "vacant_lot",
+                service_name: "Maintenance Complaint",
+                portal_category: "Vacant Lot Clean Up",
+                agency: "Community Life Improvement Program",
+                match_score: 0.08,
+                rank: 3,
+              },
+            ],
+            top_category: "missed_trash",
+            service_name: "Rubbish/Recyclable Material Collection",
+            portal_category: "Rubbish Collection",
+            agency: "Department of Sanitation",
+            what_happens_next:
+              "After the scheduled pickup window you can report an eligible missed collection to the city.",
+            report_url: "https://iframe.publicstuff.com/#?client_id=242",
+            model_version: "clip-ViT-B-32-text-prompts-v1",
+            eval_note: "Text match Top-1 100.0% on 20 hand-written descriptions (n=20).",
+            eval_n: 20,
+            photo_id: null,
+            match_mode: "text",
+            requires_confirmation: true,
+          }),
+          { status: 200 },
+        ),
+      );
+    }
+    if (url.includes("/history")) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            window_days: 730,
+            as_of: "2026-11-03T07:46:45+00:00",
+            ingested_at: "2026-12-05T02:23:31+00:00",
+            window_start: "2024-11-03T07:46:45+00:00",
+            window_end: "2026-11-03T07:46:45+00:00",
+            coverage_complete: true,
+            category: "missed_trash",
+            service_name: "Rubbish/Recyclable Material Collection",
+            zip_code: "19143",
+            median_days: 4.5,
+            n: 112,
+            status: "ok",
+            citywide_median_days: 4.1,
+            citywide_n: 3000,
+          }),
+          { status: 200 },
+        ),
+      );
+    }
+    if (url.includes("/nearby")) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            available: true,
+            reason: null,
+            same_category: [],
+            related_category: [],
+            total_count: 0,
+            same_category_count: 0,
+            related_category_count: 0,
+            radius_m: 200,
+            days: 90,
+            as_of: "2026-11-03T07:46:45+00:00",
+            ingested_at: "2026-12-05T02:23:31+00:00",
+            window_start: "2026-09-07T00:00:00+00:00",
+            window_end: "2026-11-03T07:46:45+00:00",
+            coverage_complete: false,
+          }),
+          { status: 200 },
+        ),
+      );
+    }
+    return Promise.reject(new Error(`Unexpected URL: ${url}`));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+
+  render(<App initialMode="live" apiBaseUrl="http://127.0.0.1:8000" />);
+
+  fireEvent.click(screen.getByRole("button", { name: /No photo\? Describe the problem instead/ }));
+  const textarea = screen.getByLabelText("What does the problem look like?");
+  fireEvent.change(textarea, { target: { value: "Trash truck skipped our block this morning" } });
+
+  // Pick location via the non-WebGL map fallback pin button
+  fireEvent.click(screen.getByRole("button", { name: /Use Woodland Ave/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Match category →" }));
+
+  await waitFor(() => {
+    expect(screen.getByText(/Text match — based on your description, not a photo/)).toBeTruthy();
+  });
+  expect(screen.getByRole("heading", { name: "Where does it go?" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "How long does it usually take?" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Was it already reported?" })).toBeTruthy();
+  expect(screen.getByText(/Text match Top-1 100\.0%/)).toBeTruthy();
+});
