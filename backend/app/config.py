@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     max_upload_mb: int = Field(default=10, ge=1, le=10)
     model_path: Path | None = None
     fixmyblock_root: Path | None = None
+    allow_model_download: bool = False
     eval_receipt: Path = ROOT / "docs/measurements/train-report-2026-12-05.json"
     text_eval_receipt: Path = ROOT / "docs/measurements/eval-text-2026-12-05.json"
     pilot_log_path: Path | None = None

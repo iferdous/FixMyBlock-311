@@ -83,13 +83,18 @@ def load_classifier(settings: Settings) -> Classifier | None:
     ):
         raise ValueError("Stage 7 serves the measured ViT-B-32 checkpoint with v1 prompts.")
     checkpoint = settings.checkpoint
-    if checkpoint is None or not checkpoint.is_file():
+    resolved_checkpoint: Path | None = None
+    if checkpoint is not None and checkpoint.is_file():
+        resolved_checkpoint = checkpoint
+    elif not settings.allow_model_download:
         LOGGER.warning("Classification unavailable until a verified checkpoint is configured.")
         return None
 
     start = perf_counter()
     torch.set_num_threads(settings.clip_threads)
-    model, preprocess, tokenizer = load_model(CLIP_MODEL, CLIP_PRETRAINED, checkpoint=checkpoint)
+    model, preprocess, tokenizer = load_model(
+        CLIP_MODEL, CLIP_PRETRAINED, checkpoint=resolved_checkpoint
+    )
     model.requires_grad_(False)
     prompt_vectors = encode_prompts(model, tokenizer, PROMPT_VERSIONS[settings.prompt_version])
     text_prompt_vectors = encode_prompts(model, tokenizer, TEXT_PROMPT_VERSIONS["v1"])
