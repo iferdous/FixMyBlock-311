@@ -109,9 +109,9 @@ def test_allow_model_download_flag_triggers_hub_load_without_local_checkpoint(mo
     )
 
     # Disabled cleanly when local checkpoint is absent and download is off
-    assert load_classifier(Settings(allow_model_download=False, model_path=None)) is None
+    assert load_classifier(Settings(allow_model_download=False, model_path=None, fixmyblock_root=None)) is None
 
     # Enabled cleanly when allow_model_download=True
-    clf = load_classifier(Settings(allow_model_download=True, model_path=None))
+    clf = load_classifier(Settings(allow_model_download=True, model_path=None, fixmyblock_root=None))
     assert clf is not None
     assert seen["checkpoint"] is None

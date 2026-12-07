@@ -9,8 +9,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: production-311-refresh
+  cancel-in-progress: false
+
 jobs:
   refresh:
+    if: github.event_name == 'workflow_dispatch' || vars.LIVE_311_REFRESH == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -34,6 +39,7 @@ jobs:
             exit 1
           fi
       - name: Run idempotent 311 refresh and median verification
+        shell: bash
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
