@@ -5,6 +5,11 @@ on:
     # Weekly every Sunday at 06:00 UTC. GitHub's workflow failure email alerts on errors.
     - cron: "0 6 * * 0"
   workflow_dispatch:
+    inputs:
+      history_asset:
+        description: Encrypted snapshot release asset ID for a one-time restore into an empty database
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -14,8 +19,49 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  sealed-inputs:
+    if: github.event_name == 'workflow_dispatch' && inputs.history_asset != ''
+    permissions:
+      contents: write
+    uses: ./.github/workflows/sealed-inputs.yml
+    with:
+      primary_asset: ${{ inputs.history_asset }}
+
+  restore:
+    needs: sealed-inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sealed-input-primary
+          path: ${{ runner.temp }}/sealed-history
+      - name: Restore the reviewed snapshot and verify its aggregate counts
+        shell: bash
+        env:
+          PGDATABASE: ${{ secrets.DATABASE_URL }}
+          TRANSFER_KEY: ${{ secrets.FIXMYBLOCK_STAGE7_TRANSFER_KEY }}
+        run: |
+          umask 077
+          test -n "$PGDATABASE"
+          test -n "$TRANSFER_KEY"
+          curl --fail --silent --show-error --location --retry 2 \
+            https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz \
+            --output "$RUNNER_TEMP/age.tar.gz"
+          printf '%s  %s\n' '63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd' \
+            "$RUNNER_TEMP/age.tar.gz" | sha256sum -c -
+          tar -xf "$RUNNER_TEMP/age.tar.gz" -C "$RUNNER_TEMP"
+          printf '%s\n' "$TRANSFER_KEY" > "$RUNNER_TEMP/stage7-transfer.agekey"
+          unset TRANSFER_KEY
+          "$RUNNER_TEMP/age/age" -d -i "$RUNNER_TEMP/stage7-transfer.agekey" \
+            "$RUNNER_TEMP/sealed-history/input.age" | tar -xOf - ./history.dump > "$RUNNER_TEMP/history.dump"
+          scripts/restore_history_snapshot.sh "$RUNNER_TEMP/history.dump" | tee -a "$GITHUB_STEP_SUMMARY"
+
   refresh:
-    if: github.event_name == 'workflow_dispatch' || vars.LIVE_311_REFRESH == 'true'
+    if: (github.event_name == 'workflow_dispatch' && inputs.history_asset == '') || (github.event_name == 'schedule' && vars.LIVE_311_REFRESH == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
