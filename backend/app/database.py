@@ -41,7 +41,7 @@ class Database:
             with psycopg.connect(
                 self.dsn.get_secret_value(),
                 autocommit=True,
-                connect_timeout=2,
+                connect_timeout=5,
                 options="-c statement_timeout=3000",
             ) as conn:
                 yield conn
@@ -50,7 +50,11 @@ class Database:
                 503, "HISTORY_UNAVAILABLE", "The 311 history is being refreshed."
             ) from None
         except psycopg.Error as exc:
-            LOGGER.warning("311 database request failed (%s)", type(exc).__name__)
+            LOGGER.warning(
+                "311 database request failed (%s, SQLSTATE=%s)",
+                type(exc).__name__,
+                exc.sqlstate or "unavailable",
+            )
             raise ApiError(
                 503, "DATABASE_UNAVAILABLE", "The 311 database is unavailable."
             ) from None

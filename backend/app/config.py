@@ -21,6 +21,7 @@ class Settings(BaseSettings):
         default=None,
         validation_alias=AliasChoices("database_url", "POSTGRES_URL_NON_POOLING"),
     )
+    fixmyblock_database_url: SecretStr | None = None
     api_prefix: Literal["", "/api"] = ""
     trust_vercel_client_ip: bool = False
     clip_model: str = CLIP_MODEL

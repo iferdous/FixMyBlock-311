@@ -105,13 +105,14 @@ class ApiCORSMiddleware(CORSMiddleware):
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings if settings is not None else Settings()
+    database_url = settings.fixmyblock_database_url or settings.database_url
     classify_limit = SlidingWindow(30, trust_vercel_client_ip=settings.trust_vercel_client_ip)
     history_limit = SlidingWindow(120, trust_vercel_client_ip=settings.trust_vercel_client_ip)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.routes = resident_routes()
-        app.state.database = Database(settings.database_url)
+        app.state.database = Database(database_url)
         app.state.pilot_log = PilotLog(settings.pilot_log_path)
         app.state.inference_slots = Semaphore(2)
         app.state.classifier = await run_in_threadpool(load_classifier, settings)
