@@ -98,6 +98,17 @@ def client(monkeypatch):
     assert len(loaded) == 1
 
 
+def test_prefixed_api_routes_and_openapi_share_the_public_prefix(monkeypatch):
+    monkeypatch.setattr("app.main.load_classifier", lambda _: Classifier(lambda image: [], "", 0))
+    application = create_app(Settings(database_url=None, api_prefix="/api"))
+    application.dependency_overrides[get_database] = lambda: StubDatabase(None)
+    with TestClient(application) as api:
+        assert api.get("/api/ready").is_success
+        assert api.get("/ready").status_code == 404
+        assert "/api/classify" in api.get("/api/openapi.json").json()["paths"]
+        assert "/api/openapi.json" in api.get("/api/docs").text
+
+
 def test_health_and_openapi(client):
     assert client.get("/health").json() == {
         "status": "ok",

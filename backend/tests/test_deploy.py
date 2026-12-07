@@ -1,5 +1,6 @@
 """Verify Stage 12 deployment config invariants without making live cloud requests."""
 
+import json
 import re
 import tomllib
 from pathlib import Path
@@ -9,6 +10,7 @@ import yaml
 from pydantic import ValidationError
 
 from app.classify import load_classifier
+from ml.clip import CHECKPOINT_REVISION, CHECKPOINT_SHA256
 from app.config import Settings
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -34,7 +36,7 @@ def test_prod_deploy_configs_reject_wildcard_allowed_origins():
             Settings(allowed_origins=bad_origins)
 
 
-def test_dockerfile_exposes_8000_uses_cpu_wheels_and_never_copies_weights_or_data():
+def test_dockerfile_exposes_8000_uses_cpu_wheels_and_excludes_local_weights_and_data():
     dockerfile = ROOT / "backend/Dockerfile"
     assert dockerfile.is_file()
     text = dockerfile.read_text(encoding="utf-8")
@@ -42,11 +44,15 @@ def test_dockerfile_exposes_8000_uses_cpu_wheels_and_never_copies_weights_or_dat
     assert "EXPOSE 8000" in text
     assert "https://download.pytorch.org/whl/cpu" in text
     assert "USER appuser" in text
+    assert f"ADD --checksum=sha256:{CHECKPOINT_SHA256}" in text
+    assert f"/resolve/{CHECKPOINT_REVISION}/" in text
 
     copy_lines = [
         line.strip() for line in text.splitlines() if line.strip().upper().startswith("COPY ")
     ]
-    assert copy_lines
+    public_checkpoint = "COPY --from=checkpoint --chmod=0444 /open_clip_model.safetensors /opt/open_clip_model.safetensors"
+    assert public_checkpoint in copy_lines
+    copy_lines.remove(public_checkpoint)
     for line in copy_lines:
         lowered = line.lower()
         assert "data/" not in lowered
@@ -83,9 +89,13 @@ def test_frontend_and_fly_deploy_configs_match_stage12_plan():
     assert fly_config["swap_size_mb"] == 512
     assert fly_config["env"]["ALLOW_MODEL_DOWNLOAD"] == "true"
 
-    vercel_text = (ROOT / "vercel.json").read_text(encoding="utf-8")
-    assert "npm --prefix frontend run build" in vercel_text
-    assert "frontend/dist" in vercel_text
+    vercel = json.loads((ROOT / "vercel.json").read_text(encoding="utf-8"))
+    frontend = vercel["services"]["frontend"]
+    assert (frontend["root"], frontend["outputDirectory"]) == ("frontend", "dist")
+    assert frontend["buildCommand"] == "VITE_API_BASE_URL=/api npm run build"
+    api = vercel["services"]["api"]
+    assert (api["runtime"], api["entrypoint"]) == ("container", "backend/Dockerfile#vercel")
+    assert vercel["rewrites"][0] == {"source": "/api/(.*)", "destination": {"service": "api"}}
 
     pages_text = (ROOT / ".github/workflows/pages.yml").read_text(encoding="utf-8")
     assert "VITE_BASE_PATH" in pages_text

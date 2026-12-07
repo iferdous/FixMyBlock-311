@@ -1,7 +1,7 @@
 """Environment settings for the pinned v1 classifier and history service."""
 
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, field_validator
@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=ROOT / ".env", extra="ignore")
 
     database_url: SecretStr | None = None
+    api_prefix: Literal["", "/api"] = ""
     clip_model: str = CLIP_MODEL
     clip_pretrained: str = CLIP_PRETRAINED
     prompt_version: str = "v1"

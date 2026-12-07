@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from time import perf_counter
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Query, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.datastructures import Headers
@@ -126,6 +126,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ),
         version="0.7.0",
         lifespan=lifespan,
+        openapi_url=f"{settings.api_prefix}/openapi.json",
+        docs_url=f"{settings.api_prefix}/docs",
+        redoc_url=f"{settings.api_prefix}/redoc",
+        swagger_ui_oauth2_redirect_url=f"{settings.api_prefix}/docs/oauth2-redirect",
         responses={
             422: {"model": ErrorResponse, "description": "Invalid request fields."},
             429: {"model": ErrorResponse, "description": "Rate limit exceeded."},
@@ -141,7 +145,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["Content-Type"],
     )
 
-    @app.get(
+    routes = APIRouter(prefix=settings.api_prefix)
+
+    @routes.get(
         "/health",
         summary="Check classifier and database readiness",
         responses={
@@ -176,7 +182,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             db="ok" if database_ready else "unavailable",
         )
 
-    @app.get("/ready", summary="Check that the model and restored 311 history can serve traffic")
+    @routes.get("/ready", summary="Check that the model and restored 311 history can serve traffic")
     def ready(
         response: Response,
         database: Annotated[Database, Depends(get_database)],
@@ -194,7 +200,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             db="ok",
         )
 
-    @app.post(
+    @routes.post(
         "/classify",
         summary="Rank the supported Philly311 categories from a photo",
         openapi_extra=UPLOAD_REQUEST,
@@ -230,7 +236,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["Cache-Control"] = "no-store"
         return result
 
-    @app.post(
+    @routes.post(
         "/classify/text",
         summary="Match a written issue description to the supported Philly311 categories",
     )
@@ -257,7 +263,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["Cache-Control"] = "no-store"
         return result
 
-    @app.get("/nearby", summary="Find recent, nearby public reports")
+    @routes.get("/nearby", summary="Find recent, nearby public reports")
     def nearby(
         request: Request,
         response: Response,
@@ -272,7 +278,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["Cache-Control"] = "no-store"
         return database.nearby(lat, lon, category)
 
-    @app.get("/history", summary="Read historical time to close by ZIP")
+    @routes.get("/history", summary="Read historical time to close by ZIP")
     def history(
         request: Request,
         response: Response,
@@ -287,7 +293,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["Cache-Control"] = HISTORY_CACHE
         return result
 
-    @app.get("/history/citywide", summary="Read citywide historical time to close")
+    @routes.get("/history/citywide", summary="Read citywide historical time to close")
     def citywide_history(
         request: Request,
         response: Response,
@@ -300,7 +306,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["Cache-Control"] = HISTORY_CACHE
         return result
 
-    @app.get("/history/table", summary="Page through the eligible ZIP medians")
+    @routes.get("/history/table", summary="Page through the eligible ZIP medians")
     def history_table(
         request: Request,
         response: Response,
@@ -314,7 +320,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["Cache-Control"] = HISTORY_CACHE
         return result
 
-    @app.post(
+    @routes.post(
         "/pilot/feedback",
         summary="Record anonymous Stage 11 pilot routing feedback",
     )
@@ -330,6 +336,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["Cache-Control"] = "no-store"
         return request.app.state.pilot_log.record(body)
 
+    app.include_router(routes)
     return app
 
 
