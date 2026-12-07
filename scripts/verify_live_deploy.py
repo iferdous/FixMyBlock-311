@@ -166,7 +166,7 @@ def run_probe(
         | {
             "zip_code": zip_code,
             "median_days": history_body.get("median_days"),
-            "n": history_body.get("n"),
+            "closures": history_body.get("n"),
             "as_of": history_body.get("as_of"),
             "p95_target_ms": 500,
         },

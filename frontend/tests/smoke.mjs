@@ -117,11 +117,12 @@ async function checkResidentInputs(page) {
   });
   const response = await uploadResponse;
   assert.ok(response.ok(), `Phone photo upload returned HTTP ${response.status()}`);
-  assert.ok(response.request().postDataBuffer().length < 4.5 * 1000 * 1000);
+  const uploadedPhotoBytes = await page.evaluate(() => window.__smokePhotoBytes);
+  assert.ok(uploadedPhotoBytes > 0 && uploadedPhotoBytes < 4 * 1024 * 1024);
   await page.getByRole("heading", { name: "What is it?" }).waitFor();
   assert.equal(await page.getByRole("radio").count(), 3);
   await page.getByText(/citywide median, based on/).waitFor();
-  return { text_matches: 3, phone_input_bytes: original.length, upload_request_bytes: response.request().postDataBuffer().length };
+  return { text_matches: 3, phone_input_bytes: original.length, uploaded_photo_bytes: uploadedPhotoBytes };
 }
 
 async function run() {
@@ -151,6 +152,16 @@ async function run() {
     const consoleErrors = [];
     desktop.on("pageerror", (err) => consoleErrors.push(err.message));
 
+    if (args.verifyInputs) {
+      await desktop.addInitScript(() => {
+        const fetchPage = window.fetch;
+        window.fetch = function (url, options) {
+          const photo = options?.body instanceof FormData ? options.body.get("photo") : null;
+          if (photo instanceof Blob) window.__smokePhotoBytes = photo.size;
+          return fetchPage.call(window, url, options);
+        };
+      });
+    }
     let blockedRequests = 0;
     if (args.blockApi) {
       await desktop.route("**/api/**", (route) => {
