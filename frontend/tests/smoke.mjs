@@ -17,6 +17,8 @@ function parseArgs(argv) {
     rounds: 1,
     output: null,
     port: 4173,
+    blockApi: false,
+    verifyInputs: false,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
@@ -24,6 +26,8 @@ function parseArgs(argv) {
     else if (flag === "--expect-mode") args.expectMode = argv[++i];
     else if (flag === "--rounds") args.rounds = Number(argv[++i]);
     else if (flag === "--output") args.output = argv[++i];
+    else if (flag === "--block-api") args.blockApi = true;
+    else if (flag === "--verify-inputs") args.verifyInputs = true;
     else if (flag === "--port") args.port = Number(argv[++i]);
   }
   return args;
@@ -59,6 +63,67 @@ async function waitForHttp(url, timeoutMs = 15000) {
   throw new Error(`Timed out waiting for ${url}`);
 }
 
+async function checkSavedCases(page) {
+  const expected = [
+    "Pothole Repair", "Abandoned Vehicle", "Graffiti Removal",
+    "Illegal Dumping", "Street Light Outage", "Dangerous Sidewalk",
+  ];
+  const demos = page.getByRole("group", { name: "Pre-loaded demo photos" });
+  assert.equal(await demos.getByRole("button").count(), expected.length);
+  for (const label of expected) {
+    await demos.getByRole("button", { name: new RegExp(label) }).click();
+    const suggestions = page.getByRole("radiogroup", { name: "Top 3 category suggestions" });
+    await suggestions.getByRole("radio", { name: new RegExp(`#1 ${label}`) }).waitFor();
+    assert.equal(await suggestions.getByRole("radio").count(), 3);
+    const history = page.locator('[aria-labelledby="wait-time-heading"]');
+    const routing = page.getByRole("link", { name: /Report to Philly 311/ });
+    assert.equal(await routing.getAttribute("href"), "https://iframe.publicstuff.com/#?client_id=242");
+    await history.getByText(/730 days/).waitFor();
+    await page.getByRole("heading", { name: "Was it already reported?" }).waitFor();
+  }
+  return expected.length;
+}
+
+async function checkResidentInputs(page) {
+  await page.getByRole("button", { name: /No photo\?/ }).click();
+  await page.getByLabel("What does the problem look like?").fill("A deep pothole in the roadway asphalt");
+  await page.getByLabel("Philadelphia ZIP code for text mode").fill("19143");
+  await page.getByRole("button", { name: "Use ZIP" }).click();
+  await page.getByRole("button", { name: /Match category/ }).click();
+  await page.getByRole("heading", { name: /Text match.*what could it be/ }).waitFor();
+  await page.getByRole("radio", { name: /#1 Pothole Repair/ }).waitFor();
+  await page.getByRole("button", { name: /Back to photo mode/ }).click();
+
+  // Use approved demo content in a phone-sized JPEG with enough padding to force preparation.
+  const jpeg = await page.evaluate(async () => {
+    const image = new Image();
+    image.src = new URL("demo-photos/pothole-woodland.jpg", location.href).href;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = 4032;
+    canvas.height = Math.round(4032 * image.naturalHeight / image.naturalWidth);
+    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.9).split(",")[1];
+  });
+  const image = Buffer.from(jpeg, "base64");
+  const original = Buffer.alloc(Math.max(image.length, 5 * 1024 * 1024));
+  image.copy(original);
+  const uploadResponse = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === "/api/classify" && response.request().method() === "POST");
+  await page.getByLabel(/Upload a photo/).setInputFiles({
+    name: "phone-photo.jpg",
+    mimeType: "image/jpeg",
+    buffer: original,
+  });
+  const response = await uploadResponse;
+  assert.ok(response.ok(), `Phone photo upload returned HTTP ${response.status()}`);
+  assert.ok(response.request().postDataBuffer().length < 4.5 * 1000 * 1000);
+  await page.getByRole("heading", { name: "What is it?" }).waitFor();
+  assert.equal(await page.getByRole("radio").count(), 3);
+  await page.getByText(/citywide median, based on/).waitFor();
+  return { text_matches: 3, phone_input_bytes: original.length, upload_request_bytes: response.request().postDataBuffer().length };
+}
+
 async function run() {
   const args = parseArgs(process.argv.slice(2));
   let server = null;
@@ -86,6 +151,7 @@ async function run() {
     const consoleErrors = [];
     desktop.on("pageerror", (err) => consoleErrors.push(err.message));
 
+    if (args.blockApi) await desktop.route("**/api/**", (route) => route.abort());
     const coldStart = performance.now();
     await desktop.goto(baseUrl, { waitUntil: "domcontentloaded" });
     await desktop.getByRole("heading", { name: "What is it?" }).waitFor({ timeout: 10000 });
@@ -140,6 +206,9 @@ async function run() {
       assert.ok(elapsed < 10000, `Demo selection exceeded 10s target: ${elapsed.toFixed(1)} ms`);
     }
 
+    const savedCases = args.expectMode === "demo" ? await checkSavedCases(desktop) : null;
+    const residentInputs = args.verifyInputs ? await checkResidentInputs(desktop) : null;
+
     // Verify 375 px mobile viewport keeps answer cards above the map.
     const mobile = await browser.newPage({ viewport: { width: 375, height: 812 } });
     await mobile.goto(baseUrl, { waitUntil: "domcontentloaded" });
@@ -161,6 +230,9 @@ async function run() {
       first_card_ms: Number(firstCardMs.toFixed(2)),
       rounds: args.rounds,
       demo_click_ms: roundTimingsMs,
+      saved_cases: savedCases,
+      resident_inputs: residentInputs,
+      blocked_api: args.blockApi,
       mobile_answer_y: Math.round(answerBox.y),
       mobile_map_y: Math.round(mapBox.y),
     };
