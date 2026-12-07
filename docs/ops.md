@@ -1,81 +1,78 @@
-# FixMyBlock Philly — Stage 12 Operations & Deployment Guide
+# FixMyBlock deployment and operations
 
-> **Deployment status:** Deployment configs, Dockerfile, weekly refresh automation, cost verification, and pre-deploy verification tests are complete in the repository. Live cloud provisioning awaits owner account login and billing sign-off (`docs/budget.md`).
+[Public frontend](https://fixmyblock-liard.vercel.app/) ·
+[Canonical GitHub repository](https://github.com/iferdous/FixMyBlock-311) ·
+[Vercel deployments](https://vercel.com/ismam-s-space/fixmyblock/deployments)
 
-## 1. Architecture & approved hosting choices (Step 12.1)
+## Hosting and billing
 
-| Component | Chosen option | Fallback / alternative documented | Key tradeoff |
-| --- | --- | --- | --- |
-| **Frontend** | **Vercel Hobby** (`vercel.json`) | **GitHub Pages** (`.github/workflows/pages.yml`) | Vercel gives per-PR preview URLs on non-commercial hobby tier; GitHub Pages requires zero extra account billing (`VITE_BASE_PATH=/FixMyBlock-311/`). |
-| **API** | **Fly.io** (`fly.toml`, `backend/Dockerfile`) | Render Starter / Standard | OpenCLIP ViT-B/32 (~350 MB weights) + PyTorch CPU needs ~1 GB RAM (`shared-cpu-1x` 1 GB + 512 MB swap); Render's 512 MB tiers are too tight. |
-| **Database** | **Co-located Postgres + PostGIS** (`deploy/docker-compose.yml`, Fly volume) | Neon Free (`$0`, 1 GB limit) | Sharing the Fly VM keeps Postgres+PostGIS at `$0` extra compute, with the explicit tradeoff that a single VM crash takes both API and DB down. |
+The Vercel project tracks `main` in the canonical repository. The Vite frontend
+and FastAPI container build as two Vercel Services. The frontend calls `/api` on
+the same HTTPS domain. The API runs in `iad1`, alongside the dedicated
+`fixmyblock-philly-311` Neon project. Preview deployments keep Vercel Authentication.
+GitHub Pages can build a saved-demo copy from the same source.
 
-## 2. Verified monthly cost table (checked December 5, 2026)
+| Service | Plan | Cost and included usage verified December 7, 2026 |
+| --- | --- | --- |
+| Frontend and API | Vercel Hobby | $0. Up to 2 GB RAM per function, 4 hours active CPU, 360 GB-hours function memory, and 1 million function invocations per month. Container Registry includes 10 GB storage. [Pricing](https://vercel.com/pricing) · [Function limits](https://vercel.com/docs/functions/limitations) |
+| Postgres and PostGIS | Neon Free | $0. 1 GB storage, 100 compute unit-hours and 5 GB transfer per project per month. The hosted snapshot and indexes occupy 232,865,792 bytes. [Pricing](https://neon.com/pricing) · [Restore receipt](https://github.com/iferdous/FixMyBlock-311/actions/runs/47933052278) |
+| Weekly refresh and uptime probes | GitHub Actions | $0 for standard hosted runners with this public repository. [Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions) |
 
-| Service | Provider | Plan / config | Verified cost / month | Verified on & source | What happens if it grows / exceeds free limits |
-| --- | --- | --- | --- | --- | --- |
-| **Frontend (primary)** | Vercel | Hobby (personal, non-commercial) | **$0 / month** | Dec 5, 2026 ([vercel.com/pricing](https://vercel.com/pricing)) | 100 GB bandwidth / 1M edge requests / 4h active CPU; pauses/throttles until next 30-day cycle or upgrade to Pro ($20/mo). Commercial use requires Pro. |
-| **Frontend (fallback)** | GitHub Pages | Free (public repo) | **$0 / month** | Dec 5, 2026 ([docs.github.com/en/pages](https://docs.github.com/en/pages)) | 1 GB site limit / 100 GB soft bandwidth/mo; no per-PR preview URLs. |
-| **API + Co-located DB** | Fly.io | `shared-cpu-1x`, 1 GB RAM, 512 MB swap (`ewr`) | **~$6.70 / month** continuous | Dec 5, 2026 ([fly.io/docs/about/pricing](https://fly.io/docs/about/pricing/)) | Extra RAM costs $6.00/GB/mo; higher CPU (`shared-cpu-4x` 1 GB) is ~$8.78/mo; egress $0.02/GB NA/EU. |
-| **Persistent Volume** | Fly.io Volumes | `fixmyblock_data` (~10 GB for HF cache + PostGIS + pilot JSONL) | **~$1.50 / month** ($0.15/GB/mo) | Dec 5, 2026 ([fly.io/docs/about/pricing](https://fly.io/docs/about/pricing/)) | Expand volume size at $0.15/GB/mo (`>=` 1 GB min). Never commits weights or logs to git. |
-| **Alternative separate DB** | Neon *(not chosen)* | Free tier (1 GB storage, 100 CU-h/mo, PostGIS included) | **$0 / month** | Dec 5, 2026 ([neon.com/pricing](https://neon.com/pricing)) | Scales to zero after 5 min idle; our compressed snapshot is 31 MB (~3% of 1 GB limit). Beyond 1 GB requires paid usage ($0.35/GB-mo). |
-| **Uptime Monitor** | UptimeRobot | Free (HTTP GET `/health`, 5-min interval, email alerts) | **$0 / month** | Dec 5, 2026 ([uptimerobot.com/pricing](https://uptimerobot.com/pricing/)) | Up to 50 monitors; 60-second check intervals require paid tiers. |
-| **Total (chosen stack)** | **Vercel + Fly.io (`ewr`)** | Single-VM API + Postgres+PostGIS + 10 GB volume | **~$8.20 / month** *(within $0–$10/mo target)* | Dec 5, 2026 | Exceeds $10/mo only if upgraded to >1 GB RAM (`+$6/GB`) or high egress. **Requires owner billing approval before creation.** |
+The deployment stays on free plans. Live service can pause if it exhausts a
+provider's allowance. The six bundled cases remain available when the API is
+down. The container build fetches the 577 MiB public OpenCLIP checkpoint at the
+pinned revision and checks its SHA-256. Its image contains the public model,
+application code and aggregate receipts. The browser prepares large uploads to
+fit Vercel's 4.5 MB request limit. The standalone API accepts files up to 10 MiB.
 
-*Reference comparisons verified Dec 5, 2026: Fly Managed Postgres Basic starts at $38/mo (excluded as over budget); Render Free web service sleeps after 15 min (~1 min wake-up) with 512 MB RAM and Render Free Postgres expires in 30 days (paid Postgres Starter $6/mo).*
+## Ship and verify a change
 
-## 3. Container & local pre-flight test
+1. Push a branch and inspect the preview's Vercel build and GitHub checks. Review
+   the preview in a signed-in session or use `vercel curl` with authorized CLI
+   credentials. The `/api/health` endpoint reports model and database status,
+   while `/api/ready` requires a loaded classifier and populated 311 history.
+2. Release the verified revision to `main`. Check the canonical commit on the
+   public deployment. If the public release regresses, roll back to the last
+   verified production deployment from the Vercel Deployments page.
+3. Measure the API and test the public UI at desktop and mobile widths.
 
-Verify the exact Docker image locally before provisioning Fly.io (`Docker` desktop daemon must be running):
-
-```bash
-docker compose -f deploy/docker-compose.yml up --build -d
-curl -fsS http://127.0.0.1:8000/health
-docker compose -f deploy/docker-compose.yml down
-```
-
-Note on model weights: `backend/Dockerfile` installs CPU-only PyTorch wheels (`https://download.pytorch.org/whl/cpu`) and **never copies weights or `data/` into the image**. With `ALLOW_MODEL_DOWNLOAD=true` and `HF_HOME=/data/hf_cache`, the container downloads and SHA-256-verifies `laion/CLIP-ViT-B-32-laion2B-s34b-b79k` (`open_clip_model.safetensors`) once on startup onto the mounted volume.
-
-## 4. Deploy workflow (once accounts are authenticated)
-
-1. **Fly.io API + co-located PostGIS volume:**
-   ```bash
-   fly auth login
-   fly apps create fixmyblock-philly-api
-   fly volumes create fixmyblock_data --region ewr --size 10 --yes
-   # Provision PostGIS sidecar/process or Neon Free, load pipeline/schema.sql and SSK dump,
-   # then set DATABASE_URL as a Fly secret:
-   fly secrets set DATABASE_URL="postgresql://..." ALLOWED_ORIGINS="https://<your-vercel-app>.vercel.app"
-   fly deploy
+   ```sh
+   . ./scripts/ssk-env.sh
+   SITE=https://fixmyblock-liard.vercel.app
+   .venv/bin/python -m scripts.verify_live_deploy --api-url "$SITE/api" --frontend-origin "$SITE" --rounds 20
+   npm --prefix frontend run smoke -- --url "$SITE/" --expect-mode live --verify-inputs
+   npm --prefix frontend run smoke -- --url "$SITE/" --expect-mode demo --block-api
    ```
-   Remember: `ALLOWED_ORIGINS` must list explicit `https://` origins (never `*`).
 
-2. **Frontend — Vercel (primary) or GitHub Pages (fallback):**
-   - **Vercel:** Connect `iferdous/FixMyBlock-311` in Vercel (`vercel.json` sets `npm --prefix frontend run build` and `frontend/dist`), set `VITE_API_BASE_URL=https://fixmyblock-philly-api.fly.dev`, and deploy. Pull requests automatically receive Vercel preview URLs — use those PR preview links when testing Stage 11 UI fixes before merging.
-   - **GitHub Pages (fallback):** Enable Pages (GitHub Actions source) in repository settings and trigger:
-     ```bash
-     gh workflow run pages.yml -f api_base_url="https://fixmyblock-philly-api.fly.dev"
-     ```
+The production outage check blocks `/api` requests in its own browser session.
+It exercises the served frontend and bundled results without interrupting other
+visitors. The public API will appear unavailable while its model or snapshot
+fails readiness. Vercel's runtime logs show startup and database errors.
 
-3. **Live post-deploy verification checklist (required before Stage 12 gate):**
-   ```bash
-   .venv/bin/python scripts/verify_live_deploy.py \
-     --api-url https://fixmyblock-philly-api.fly.dev \
-     --frontend-origin https://<your-vercel-app>.vercel.app \
-     --output docs/measurements/live-deploy-YYYY-MM-DD.json
-   ```
-   - Open the live frontend on desktop + mobile viewport and confirm demo photo → 4 cards loads in `< 10 s` with zero browser CORS console errors.
-   - Temporarily stop or disconnect the API (`fly machine stop ...`), reload the live frontend, and verify the **"Saved demo only"** badge + 6 seeded demo photos still work cleanly.
+## Restore and refresh 311 history
 
-## 5. Weekly 311 refresh & monitoring
+The Vercel Marketplace binding provides sensitive `POSTGRES_URL_NON_POOLING` to
+the trusted project deployments. An explicit server `DATABASE_URL` overrides
+that alias. GitHub Actions uses the encrypted repository `DATABASE_URL` secret
+with a direct Neon TLS connection. A Vite variable is used only for the public
+API path. Keep database credentials out of the browser bundle and receipts.
 
-- **Automated weekly refresh:** [`.github/workflows/weekly-refresh.yml`](../.github/workflows/weekly-refresh.yml) runs every Sunday at `06:00 UTC` (`0 6 * * 0`). Configure the `DATABASE_URL` repository secret cleanly before enabling live refreshes. Wait-time medians are computed on read directly from `service_requests` + `routing`, and the job runs `scripts/build_median_table.py` + `scripts/record_refresh.py` to generate a weekly receipt (`docs/measurements/refresh-<date>.md`). GitHub's built-in workflow failure email notifies the owner on errors.
-- **One-command manual 311 refresh:**
-  ```bash
-  DATABASE_URL="postgresql://..." .venv/bin/python -m pipeline.refresh_311 --output-dir /tmp/fixmyblock-refresh
-  ```
-- **API logs (one command, no PII/coordinates/forwarded IPs):**
-  ```bash
-  fly logs -a fixmyblock-philly-api
-  ```
-- **Uptime monitor:** Add an HTTP `GET` check on `https://fixmyblock-philly-api.fly.dev/health` in UptimeRobot Free (5-minute interval, email alert if unreachable for >1 hour), and record the public status page/monitor details once active.
+The production database was bootstrapped from the SSK's sealed Stage 2 archive
+on a hosted runner. [Restore workflow](https://github.com/iferdous/FixMyBlock-311/actions/runs/47933052278)
+
+- For an empty database, upload the age-encrypted history bundle as a draft
+  release asset and supply its matching temporary decryption secret. Dispatch
+  `weekly-refresh.yml` with `history_asset` set to the asset ID. The restore
+  installs PostGIS, restores project tables in a single transaction and reports
+  verified row count and physical database size. Remove the transfer copy and
+  decryption secret after checking its receipt. The original stays on the SSK.
+- A dispatch with no `history_asset` performs the normal incremental refresh.
+  It validates medians after refreshing and publishes an aggregate receipt.
+  `LIVE_311_REFRESH=true` enables scheduled refresh Sundays at 06:00 UTC and
+  hourly public uptime probes at minute 23. Monitor Actions for probe failures.
+- The hourly probe avoids continuously waking Neon on a five-minute interval.
+  The site displays the upstream 311 watermark. Running a refresh does not imply
+  that Philadelphia published newer records.
+
+[Weekly refresh runs](https://github.com/iferdous/FixMyBlock-311/actions/workflows/weekly-refresh.yml) ·
+[Uptime probe runs](https://github.com/iferdous/FixMyBlock-311/actions/workflows/live-uptime.yml)

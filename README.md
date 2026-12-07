@@ -4,9 +4,8 @@
 > category, how long it usually takes to close in your ZIP, and whether that block was already reported.
 > You confirm the category; the city does the fixing.
 
-**Status** · Stage 12 deploy configs ready — `backend/Dockerfile`, `fly.toml` + co-located PostGIS
-Compose, `vercel.json` + GitHub Pages workflow, weekly 311 refresh workflow, and [ops/cost guide](docs/ops.md)
-verified (live cloud provisioning pending owner billing/login sign-off). Pre-release.
+**Public preview** · [Try FixMyBlock Philly](https://fixmyblock-liard.vercel.app/). The
+six saved cases are available during API outages. [Deployment and verification](docs/ops.md)
 
 [![CI](https://github.com/iferdous/FixMyBlock-311/actions/workflows/ci.yml/badge.svg)](https://github.com/iferdous/FixMyBlock-311/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11-blue)
@@ -24,9 +23,6 @@ npm --prefix frontend run dev
 ```
 
 [Local demo instructions →](#try-it-yourself)
-
-Live demo: not yet deployed — the app runs locally with the seeded demo dataset (6 photos) and the
-live API on `localhost:8000`. See [Try it yourself](#try-it-yourself).
 
 ![Pothole on Woodland Ave — classified as Pothole Repair, median 24.14 days in ZIP 19143 (n=328)](frontend/public/demo-photos/pothole-woodland.jpg)
 
@@ -201,7 +197,7 @@ for this scaffold. [Node.js release schedule](https://nodejs.org/en/about/previo
 - **Sparse ZIPs (`n < 10`), text-mode limits, and unmeasured items.** **18** ZIP cohorts across the
   citywide snapshot (and **2 of 80** pairs in the 10-ZIP sample) lack 10 closed cases and fall back
   to citywide medians; text-only matching (`n=20`) uses hand-written prompts and is separate from
-  photo accuracy; Stage 11 pilot routing, 4G cellular latency, and Stage 12 hosting cost are **not
+  photo accuracy; Stage 11 pilot routing and 4G cellular latency are **not
   yet measured** ([scoreboard](docs/scoreboard.md#7-what-is-not-measured-yet)).
 - **The rejection rule is disabled for v1.** The experimental rule admitted **1 of 5** unsupported
   test photos, so it is off — residents must confirm every suggestion
@@ -233,29 +229,12 @@ for this scaffold. [Node.js release schedule](https://nodejs.org/en/about/previo
 [Project budget](docs/budget.md) ·
 [Operations & deploy guide](docs/ops.md)
 
-## Deployment & monthly cost (verified Dec 5, 2026)
+## Deployment & monthly cost
 
-Hosting configs are ready for **Vercel Hobby** (primary static frontend + per-PR preview URLs) and
-**GitHub Pages** (fallback), paired with **Fly.io** (`shared-cpu-1x`, 1 GB RAM + 512 MB swap)
-running the containerized FastAPI + OpenCLIP service alongside a co-located Postgres + PostGIS
-instance. Full commands, `fly logs`, UptimeRobot 5-minute `/health` setup, and the weekly 311
-refresh runbook live in [docs/ops.md](docs/ops.md).
-
-| Service | Provider | Plan | Cost / month (verified Dec 5, 2026) | If it grows |
-| --- | --- | --- | --- | --- |
-| Frontend (primary) | Vercel | Hobby (personal, non-commercial) | **$0** | 100 GB bandwidth / 1M edge reqs; Pro is $20/mo |
-| Frontend (fallback) | GitHub Pages | Free (`.github/workflows/pages.yml`) | **$0** | 1 GB site / 100 GB soft bandwidth; no PR previews |
-| API + Co-located DB | Fly.io (`ewr`) | `shared-cpu-1x`, 1 GB RAM + 512 MB swap | **~$6.70** | Extra RAM +$6.00/GB/mo; shared VM crash affects both API & DB |
-| Persistent cache & DB volume | Fly.io Volumes | 10 GB (`fixmyblock_data`, $0.15/GB/mo) | **~$1.50** | Expand at $0.15/GB/mo; HF weights stay off git |
-| Uptime monitor | UptimeRobot | Free (5-min `/health` ping, email alert) | **$0** | 60-sec interval requires paid tier |
-| **Total (planned)** | | **Within $0–$10/mo target** | **~$8.20 / mo** | Pending owner billing approval before provisioning |
-
-**One-command manual 311 refresh** (automated every Sunday `06:00 UTC` by
-[weekly-refresh.yml](.github/workflows/weekly-refresh.yml)):
-
-```bash
-DATABASE_URL="postgresql://..." .venv/bin/python -m pipeline.refresh_311 --output-dir /tmp/fixmyblock-refresh
-```
+The public project uses Vercel Hobby for the website and containerized FastAPI,
+Neon Free for PostGIS, and GitHub Actions for 311 updates and uptime checks. The
+plans are **$0 per month** within their published limits. The verifiable restore,
+release, monitoring and rollback procedure lives in [the ops guide](docs/ops.md).
 
 ## Project structure
 
