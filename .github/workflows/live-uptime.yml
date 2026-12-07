@@ -1,0 +1,29 @@
+name: Live FixMyBlock uptime
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: fixmyblock-live-uptime
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    if: github.event_name == 'workflow_dispatch' || vars.LIVE_311_REFRESH == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    env:
+      SITE: https://fixmyblock-liard.vercel.app
+    steps:
+      - name: Check the public UI and a verified model and PostGIS snapshot
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --retry 2 --retry-max-time 30 --max-time 25 "$SITE/" \
+            | grep --fixed-strings 'FixMyBlock Philly'
+          curl --fail --silent --show-error --retry 2 --retry-max-time 30 --max-time 25 "$SITE/api/ready" \
+            | jq --exit-status '.status == "ok" and .db == "ok" and .model_ready == true'
+          printf '%s\n' 'Public frontend and live API readiness verified.' >> "$GITHUB_STEP_SUMMARY"
