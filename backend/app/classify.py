@@ -2,6 +2,7 @@
 
 import json
 import logging
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -99,6 +100,12 @@ def load_classifier(settings: Settings) -> Classifier | None:
     prompt_vectors = encode_prompts(model, tokenizer, PROMPT_VERSIONS[settings.prompt_version])
     text_prompt_vectors = encode_prompts(model, tokenizer, TEXT_PROMPT_VERSIONS["v1"])
     LOGGER.info("Classifier ready version=%s startup_ms=%.2f", MODEL_VERSION, elapsed_ms(start))
+    if sys.platform == "linux":
+        from resource import RUSAGE_SELF, getrusage
+
+        LOGGER.info(
+            "Classifier startup peak process RSS MiB=%.2f", getrusage(RUSAGE_SELF).ru_maxrss / 1024
+        )
 
     def rank(image):
         return classify_photo(model, preprocess, image, prompt_vectors)
