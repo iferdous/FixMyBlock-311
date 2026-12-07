@@ -66,10 +66,15 @@ def render_refresh_markdown(
     )
     if median_summary is not None:
         groups = median_summary.get("groups", [])
-        sparse = median_summary.get("sparse_groups", [])
+        sparse_count = median_summary.get("sparse_zip_groups")
+        if sparse_count is None and "sparse_groups" in median_summary:
+            sparse_count = len(median_summary["sparse_groups"])
+        sparse_label = (
+            f"`{sparse_count}`" if sparse_count is not None else "an unrecorded number of"
+        )
         lines.append(
             f"- Verified `{len(groups)}` eligible `(category, ZIP)` cohorts (`n >= 10`) "
-            f"and `{len(sparse)}` sparse cohorts after refresh."
+            f"and {sparse_label} sparse cohorts after refresh."
         )
 
     return "\n".join(lines) + "\n"

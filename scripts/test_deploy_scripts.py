@@ -14,7 +14,10 @@ from record_refresh import main as record_refresh_main  # noqa: E402
 from verify_live_deploy import summarize_durations, validate_cors_origin  # noqa: E402
 
 
-def test_record_refresh_writes_expected_receipt_markdown(tmp_path):
+@pytest.mark.parametrize(
+    "sparse_summary", [{"sparse_groups": [{"id": 3}]}, {"sparse_zip_groups": 1}]
+)
+def test_record_refresh_writes_expected_receipt_markdown(tmp_path, sparse_summary):
     receipt_path = tmp_path / "ingest-311-9.json"
     medians_path = tmp_path / "median-table.json"
     out_path = tmp_path / "refresh-2026-12-06.md"
@@ -46,7 +49,7 @@ def test_record_refresh_writes_expected_receipt_markdown(tmp_path):
         encoding="utf-8",
     )
     medians_path.write_text(
-        json.dumps({"groups": [{"id": 1}, {"id": 2}], "sparse_groups": [{"id": 3}]}),
+        json.dumps({"groups": [{"id": 1}, {"id": 2}]} | sparse_summary),
         encoding="utf-8",
     )
 
@@ -70,6 +73,7 @@ def test_record_refresh_writes_expected_receipt_markdown(tmp_path):
     assert "Ingest errors (`rows_failed`): `0`" in md
     assert "2026-12-05T18:00:00Z" in md
     assert "Verified `2` eligible `(category, ZIP)` cohorts" in md
+    assert "and `1` sparse cohorts after refresh" in md
 
 
 def test_verify_live_deploy_duration_percentiles_and_cors_validation():
