@@ -7,6 +7,7 @@ import {
   fetchHealth,
   fetchHistory,
   fetchNearby,
+  resolveApiBaseUrl,
 } from "./api";
 import { DuplicatesCard } from "./components/DuplicatesCard";
 import { Footer } from "./components/Footer";
@@ -99,6 +100,25 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
   const objectUrlRef = useRef<string | null>(null);
   const lastUploadedFileRef = useRef<File | null>(null);
   const requestSeqRef = useRef(0);
+  const historySeqRef = useRef(0);
+  const nearbySeqRef = useRef(0);
+  const locationRef = useRef(location);
+
+  function changeLocation(next: LocationContext | null) {
+    locationRef.current = next;
+    setLocation(next);
+  }
+
+  function startCase(): number {
+    historySeqRef.current++;
+    nearbySeqRef.current++;
+    setIsLoadingHistory(false);
+    setIsLoadingNearby(false);
+    setIsClassifying(false);
+    setSlowClassify(false);
+    setIsTextMatching(false);
+    return ++requestSeqRef.current;
+  }
 
   useEffect(() => {
     return () => {
@@ -112,31 +132,50 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
     if (initialMode !== "checking") {
       return;
     }
+    if (!resolveApiBaseUrl(apiBaseUrl)) {
+      setApiMode("demo");
+      return;
+    }
     const controller = new AbortController();
+    const timeout = window.setTimeout(() => {
+      setApiMode("demo");
+      controller.abort();
+    }, 15000);
     fetchHealth(apiBaseUrl, controller.signal)
-      .then(() => {
-        setApiMode("live");
+      .then((health) => {
+        if (!controller.signal.aborted) {
+          setApiMode(health.status === "ok" && health.model_ready && health.db === "ok" ? "live" : "demo");
+        }
       })
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === "AbortError") {
           return;
         }
         setApiMode("demo");
-      });
-    return () => controller.abort();
+      })
+      .finally(() => window.clearTimeout(timeout));
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
   }, [apiBaseUrl, initialMode]);
 
   const loadHistoryFor = useCallback(
     async (category: string, zipCode: string, demoFallback: DemoCase | undefined) => {
+      const seq = ++historySeqRef.current;
+      if (apiMode === "demo" && demoFallback && (!zipCode || zipCode === demoFallback.zip_code)) {
+        setHistory(getSavedHistory(demoFallback, category));
+        setHistoryError(null);
+        setIsLoadingHistory(false);
+        return;
+      }
       setIsLoadingHistory(true);
       setHistoryError(null);
       try {
         const result = await fetchHistory(category, zipCode, apiBaseUrl);
-        setHistory(result);
+        if (seq === historySeqRef.current) setHistory(result);
       } catch (error) {
-        if (demoFallback && apiMode !== "live") {
-          setHistory(getSavedHistory(demoFallback, category));
-        } else {
+        if (seq === historySeqRef.current) {
           setHistory(null);
           setHistoryError(
             error instanceof ApiClientError
@@ -145,7 +184,7 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
           );
         }
       } finally {
-        setIsLoadingHistory(false);
+        if (seq === historySeqRef.current) setIsLoadingHistory(false);
       }
     },
     [apiBaseUrl, apiMode],
@@ -157,6 +196,7 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
       loc: LocationContext | null,
       demoFallback: DemoCase | undefined,
     ) => {
+      const seq = ++nearbySeqRef.current;
       if (!loc || loc.source === "skipped" || !Number.isFinite(loc.lat) || !Number.isFinite(loc.lon)) {
         setNearby(null);
         setNearbyError(null);
@@ -167,8 +207,9 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
       setNearbyError(null);
       try {
         const result = await fetchNearby(category, loc.lat, loc.lon, apiBaseUrl);
-        setNearby(result);
+        if (seq === nearbySeqRef.current) setNearby(result);
       } catch (error) {
+        if (seq !== nearbySeqRef.current) return;
         if (demoFallback && apiMode !== "live") {
           setNearby(getSavedNearby(demoFallback, category));
         } else {
@@ -180,15 +221,20 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
           );
         }
       } finally {
-        setIsLoadingNearby(false);
+        if (seq === nearbySeqRef.current) setIsLoadingNearby(false);
       }
     },
     [apiBaseUrl, apiMode],
   );
 
   const runLiveClassification = useCallback(
-    async (blob: Blob, filename: string, loc: LocationContext | null) => {
-      const seq = ++requestSeqRef.current;
+    async (
+      blob: Blob,
+      filename: string,
+      loc: LocationContext | null,
+      seq = ++requestSeqRef.current,
+      isDemo = false,
+    ): Promise<boolean> => {
       setIsClassifying(true);
       setSlowClassify(false);
       setUploadError(null);
@@ -205,7 +251,7 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
           : null;
         const result = await classifyPhoto(blob, filename, coords, apiBaseUrl);
         if (requestSeqRef.current !== seq) {
-          return;
+          return false;
         }
         setClassify(result);
         setSelectedCategory(result.top_category);
@@ -213,20 +259,22 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
         setPilotCaseKey((prev) => prev + 1);
         setApiMode("live");
 
-        const targetZip = loc?.zipCode || "19143";
+        const currentLocation = locationRef.current;
+        const targetZip = currentLocation?.zipCode ?? "";
         await Promise.all([
           loadHistoryFor(result.top_category, targetZip, undefined),
-          loadNearbyFor(result.top_category, loc, undefined),
+          loadNearbyFor(result.top_category, currentLocation, undefined),
         ]);
+        return seq === requestSeqRef.current;
       } catch (error) {
-        if (requestSeqRef.current !== seq) {
-          return;
+        if (requestSeqRef.current === seq && !isDemo) {
+          setUploadError(
+            error instanceof ApiClientError
+              ? error.userMessage
+              : "We couldn't read that photo. Try a JPEG or PNG under 10 MB.",
+          );
         }
-        setUploadError(
-          error instanceof ApiClientError
-            ? error.userMessage
-            : "We couldn't read that photo. Try a JPEG or PNG under 10 MB.",
-        );
+        return false;
       } finally {
         window.clearTimeout(slowTimer);
         if (requestSeqRef.current === seq) {
@@ -239,6 +287,7 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
   );
 
   async function handleSelectDemo(demoCase: DemoCase) {
+    const seq = startCase();
     if (objectUrlRef.current) {
       URL.revokeObjectURL(objectUrlRef.current);
       objectUrlRef.current = null;
@@ -253,21 +302,11 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
     setSourceAttribution(
       `${demoCase.source_collection} · ${demoCase.source_author} (${demoCase.licence_id})`,
     );
-    setLocation(nextLocation);
+    changeLocation(nextLocation);
     setShowLocationPrompt(false);
     setUploadError(null);
     setHistoryError(null);
     setNearbyError(null);
-
-    if (apiMode === "live") {
-      try {
-        const blob = await fetchDemoPhotoBlob(demoCase.photo);
-        await runLiveClassification(blob, `${demoCase.id}.jpg`, nextLocation);
-        return;
-      } catch {
-        // Fall back cleanly to the saved demo snapshot if fetching fails.
-      }
-    }
 
     setClassify(demoCase.classify);
     setSelectedCategory(demoCase.classify.top_category);
@@ -275,6 +314,16 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
     setPilotCaseKey((prev) => prev + 1);
     setHistory(demoCase.history);
     setNearby(demoCase.nearby);
+
+    if (apiMode !== "live") return;
+    try {
+      const blob = await fetchDemoPhotoBlob(demoCase.photo);
+      if (seq !== requestSeqRef.current) return;
+      if (await runLiveClassification(blob, `${demoCase.id}.jpg`, nextLocation, seq, true)) return;
+    } catch {
+      // The saved results are already visible for this photo.
+    }
+    if (seq === requestSeqRef.current) setApiMode("demo");
   }
 
   async function handleSelectFile(file: File) {
@@ -284,6 +333,7 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
       return;
     }
 
+    const seq = startCase();
     if (objectUrlRef.current) {
       URL.revokeObjectURL(objectUrlRef.current);
     }
@@ -297,13 +347,14 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
     setPreviewCaption("Uploaded photo (EXIF metadata is stripped before analysis).");
     setSourceAttribution(undefined);
     setShowLocationPrompt(true);
-    setLocation(null);
+    changeLocation(null);
+    setClassify(null);
     setHistory(null);
     setNearby(null);
     setHistoryError(null);
     setNearbyError(null);
 
-    await runLiveClassification(file, file.name, null);
+    await runLiveClassification(file, file.name, null, seq);
   }
 
   async function handleRetryClassify() {
@@ -335,7 +386,7 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
       return;
     }
 
-    const zipCode = location?.zipCode || "19143";
+    const zipCode = location?.zipCode ?? "";
     await Promise.all([
       loadHistoryFor(category, zipCode, activeDemo),
       loadNearbyFor(category, location, activeDemo),
@@ -345,11 +396,13 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
   function handleShareGeolocation() {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       setShowLocationPrompt(false);
-      setLocation(null);
+      changeLocation(null);
       return;
     }
+    const seq = requestSeqRef.current;
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        if (seq !== requestSeqRef.current) return;
         const nextLoc: LocationContext = {
           lat: Number(pos.coords.latitude.toFixed(4)),
           lon: Number(pos.coords.longitude.toFixed(4)),
@@ -357,17 +410,18 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
           label: `${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)}`,
           source: "browser",
         };
-        setLocation(nextLoc);
+        changeLocation(nextLoc);
         setShowLocationPrompt(false);
         if (apiMode === "live" && classify) {
           void loadNearbyFor(selectedCategory, nextLoc, undefined);
           if (!history) {
-            void loadHistoryFor(selectedCategory, nextLoc.zipCode || "19143", undefined);
+            void loadHistoryFor(selectedCategory, nextLoc.zipCode, undefined);
           }
         }
       },
       () => {
-        setLocation(null);
+        if (seq !== requestSeqRef.current) return;
+        changeLocation(null);
         setShowLocationPrompt(false);
         setNearby(null);
       },
@@ -383,7 +437,7 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
       label: `ZIP ${zipCode} (no street coordinates)`,
       source: "browser",
     };
-    setLocation(nextLoc);
+    changeLocation(nextLoc);
     setShowLocationPrompt(false);
     setNearby(null);
     if (classify) {
@@ -396,26 +450,27 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
   }
 
   function handleSkipLocation() {
-    setLocation(null);
+    changeLocation(null);
     setShowLocationPrompt(false);
     setNearby(null);
     setNearbyError(null);
-    if (apiMode === "live" || !activeDemoId) {
+    if (classify && (apiMode === "live" || !activeDemoId)) {
       void loadHistoryFor(
         selectedCategory,
-        "19143",
+        "",
         activeDemoId ? findDemoCase(activeDemoId) : undefined,
       );
     }
   }
 
   function handleSwitchToText() {
+    startCase();
     setInputMode("text");
     setActiveDemoId(null);
     setClassify(null);
     setHistory(null);
     setNearby(null);
-    setLocation(null);
+    changeLocation(null);
     setHistoryError(null);
     setNearbyError(null);
     setTextError(null);
@@ -435,7 +490,7 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
       label: `${coords.lat.toFixed(4)}, ${coords.lon.toFixed(4)}`,
       source: "browser",
     };
-    setLocation(nextLoc);
+    changeLocation(nextLoc);
     if (classify && apiMode === "live") {
       void loadNearbyFor(selectedCategory, nextLoc, undefined);
     }
@@ -445,7 +500,10 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
     if (!location) {
       return;
     }
-    const seq = ++requestSeqRef.current;
+    const seq = startCase();
+    setClassify(null);
+    setHistory(null);
+    setNearby(null);
     setIsTextMatching(true);
     setTextError(null);
     try {
@@ -463,10 +521,11 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
       setPilotCaseKey((prev) => prev + 1);
       setApiMode("live");
 
-      const targetZip = location.zipCode || "19143";
+      const currentLocation = locationRef.current;
+      const targetZip = currentLocation?.zipCode ?? "";
       await Promise.all([
         loadHistoryFor(result.top_category, targetZip, undefined),
-        loadNearbyFor(result.top_category, location, undefined),
+        loadNearbyFor(result.top_category, currentLocation, undefined),
       ]);
     } catch (error) {
       if (requestSeqRef.current !== seq) {
@@ -561,7 +620,7 @@ export function App({ apiBaseUrl, initialMode = "checking", initialDemoId }: App
                 isLoading={isLoadingHistory}
                 error={historyError}
                 onRetry={() =>
-                  void loadHistoryFor(selectedCategory, location?.zipCode || "19143", activeDemo)
+                  void loadHistoryFor(selectedCategory, location?.zipCode ?? "", activeDemo)
                 }
               />
 

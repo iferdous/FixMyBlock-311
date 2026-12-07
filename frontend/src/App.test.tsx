@@ -22,7 +22,7 @@ test("renders Saved demo only badge and demo data when API is down", async () =>
   expect(screen.getByText(/Median 24\.1 days/)).toBeTruthy();
 });
 
-test("renders Live API: connected badge when /health responds", async () => {
+test("renders Live API: connected when the production readiness check passes", async () => {
   const fetchMock = vi.fn().mockResolvedValue(
     new Response(
       JSON.stringify({
@@ -42,6 +42,33 @@ test("renders Live API: connected badge when /health responds", async () => {
   await waitFor(() => {
     expect(screen.getByTestId("api-status-badge").textContent).toContain("Live API: connected");
   });
+  expect(fetchMock.mock.calls[0][0]).toBe("http://127.0.0.1:8000/ready");
+});
+
+test("uses saved demos when no production API is configured without a network call", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  render(<App apiBaseUrl="" />);
+  await waitFor(() => {
+    expect(screen.getByTestId("api-status-badge").textContent).toContain("Saved demo only");
+  });
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test("switches to the selected saved case when its live classification fails", async () => {
+  vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
+    if (String(input).includes("/demo-photos/")) {
+      return Promise.resolve(new Response(new Blob(["demo"], { type: "image/jpeg" })));
+    }
+    return Promise.resolve(new Response("service unavailable", { status: 503 }));
+  }));
+  render(<App initialMode="live" apiBaseUrl="https://api.example.test" />);
+  fireEvent.click(screen.getByRole("button", { name: /Graffiti Removal/i }));
+  await waitFor(() => {
+    expect(screen.getByTestId("api-status-badge").textContent).toContain("Saved demo only");
+  });
+  expect(screen.getByRole("radio", { name: /#1 Graffiti Removal/i })).toBeTruthy();
+  expect(screen.queryByRole("radio", { name: /#1 Pothole Repair/i })).toBeNull();
 });
 
 test("tapping Top-2 updates Routing and WaitTime cards", async () => {

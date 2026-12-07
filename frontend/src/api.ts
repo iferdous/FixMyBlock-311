@@ -24,8 +24,17 @@ export class ApiClientError extends Error {
 }
 
 export function resolveApiBaseUrl(override?: string): string {
-  const configured = override ?? import.meta.env?.VITE_API_BASE_URL ?? DEFAULT_API_BASE_URL;
-  return configured.replace(/\/+$/, "");
+  const configured = override ?? import.meta.env.VITE_API_BASE_URL ??
+    (import.meta.env.DEV ? DEFAULT_API_BASE_URL : "");
+  return configured.trim().replace(/\/+$/, "");
+}
+
+function requireApiBaseUrl(override?: string): string {
+  const base = resolveApiBaseUrl(override);
+  if (!base) {
+    throw new ApiClientError(0, "DEMO_ONLY", "The live API is unavailable. Pick a saved demo photo.");
+  }
+  return base;
 }
 
 async function parseJsonResponse<T>(response: Response, fallbackMessage: string): Promise<T> {
@@ -52,7 +61,7 @@ export async function fetchHealth(
   baseUrl?: string,
   signal?: AbortSignal,
 ): Promise<HealthResponse> {
-  const response = await fetch(`${resolveApiBaseUrl(baseUrl)}/health`, {
+  const response = await fetch(`${requireApiBaseUrl(baseUrl)}/ready`, {
     method: "GET",
     cache: "no-store",
     signal,
@@ -74,7 +83,7 @@ export async function classifyPhoto(
     form.append("lon", String(location.lon));
   }
   try {
-    const response = await fetch(`${resolveApiBaseUrl(baseUrl)}/classify`, {
+    const response = await fetch(`${requireApiBaseUrl(baseUrl)}/classify`, {
       method: "POST",
       body: form,
       signal,
@@ -113,7 +122,7 @@ export async function classifyText(
     payload.lon = location.lon;
   }
   try {
-    const response = await fetch(`${resolveApiBaseUrl(baseUrl)}/classify/text`, {
+    const response = await fetch(`${requireApiBaseUrl(baseUrl)}/classify/text`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -148,7 +157,7 @@ export async function fetchNearby(
     params.set("lon", String(lon));
   }
   try {
-    const response = await fetch(`${resolveApiBaseUrl(baseUrl)}/nearby?${params.toString()}`, {
+    const response = await fetch(`${requireApiBaseUrl(baseUrl)}/nearby?${params.toString()}`, {
       method: "GET",
       cache: "no-store",
       signal,
@@ -175,9 +184,11 @@ export async function fetchHistory(
   baseUrl?: string,
   signal?: AbortSignal,
 ): Promise<WaitTimeResponse> {
-  const params = new URLSearchParams({ category, zip_code: zipCode });
+  const params = new URLSearchParams({ category });
+  if (zipCode) params.set("zip_code", zipCode);
+  const path = zipCode ? "/history" : "/history/citywide";
   try {
-    const response = await fetch(`${resolveApiBaseUrl(baseUrl)}/history?${params.toString()}`, {
+    const response = await fetch(`${requireApiBaseUrl(baseUrl)}${path}?${params.toString()}`, {
       method: "GET",
       signal,
     });
@@ -203,7 +214,7 @@ export async function submitPilotFeedback(
   signal?: AbortSignal,
 ): Promise<PilotFeedbackResponse> {
   try {
-    const response = await fetch(`${resolveApiBaseUrl(baseUrl)}/pilot/feedback`, {
+    const response = await fetch(`${requireApiBaseUrl(baseUrl)}/pilot/feedback`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),

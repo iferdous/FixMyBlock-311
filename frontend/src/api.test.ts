@@ -90,6 +90,16 @@ test("fetchNearby omits coordinates when null and fetchHealth disables cache", a
   expect(fetchMock.mock.calls[1][1]).toMatchObject({ cache: "no-store" });
 });
 
+test("history without a ZIP requests the citywide cohort directly", async () => {
+  const fetchMock = vi.fn().mockResolvedValue(new Response("{}"));
+  vi.stubGlobal("fetch", fetchMock);
+
+  await fetchHistory("graffiti", "", "https://api.example.test");
+  expect(fetchMock.mock.calls[0][0]).toBe(
+    "https://api.example.test/history/citywide?category=graffiti",
+  );
+});
+
 test("submitPilotFeedback posts JSON to /pilot/feedback", async () => {
   const fetchMock = vi.fn().mockResolvedValue(
     new Response(
