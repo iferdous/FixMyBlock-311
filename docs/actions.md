@@ -14,6 +14,13 @@ the audit started, along with the repair or successful follow-up.
 | [API benchmark 47577579705](https://github.com/iferdous/FixMyBlock-311/actions/runs/47577579705) | GNU tar could not find the archive member by the supplied name. | Extract the exact `./history.dump` member. |
 | [API benchmark 47577802694](https://github.com/iferdous/FixMyBlock-311/actions/runs/47577802694) | Restoring into the image's pre-initialized database collided with the `topology` schema. | Create an empty database from `template0` before restoring. [Full benchmark pass](https://github.com/iferdous/FixMyBlock-311/actions/runs/47579805592) |
 
+Stage 12 repaired two later failures. The scheduled refresh had started before the
+hosted database credential was installed. The secret is now set and the corrected
+refresh verified 359 eligible cohorts and 18 sparse cohorts. A deployment test
+also exceeded the Ruff line limit. The next production revision passed CI on both
+platforms. [Refresh](https://github.com/iferdous/FixMyBlock-311/actions/runs/47934282649) ·
+[Production CI](https://github.com/iferdous/FixMyBlock-311/actions/runs/47934719118)
+
 The [cancelled history import](https://github.com/iferdous/FixMyBlock-311/actions/runs/47465535480)
 had stopped during loading. The [next completed snapshot](https://github.com/iferdous/FixMyBlock-311/actions/runs/47465788562)
 restored 426,261 cases. The [cancelled Stage 6 run](https://github.com/iferdous/FixMyBlock-311/actions/runs/47570932549)

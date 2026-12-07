@@ -115,7 +115,7 @@ Measured **2026-12-05** across 10 randomly sampled Philadelphia ZIPs (`seed=42`:
 - **Precision / recall on real Philadelphia resident photos** — Stage 5 field collection is deferred (Ismam cannot self-collect in Philly right now); v1 photo metrics use curated Wikimedia Commons cohorts (`n=60` and `n=30`), where CLIP pretraining overlap and capture differences remain unknown.
 - **Pilot routing accuracy (`# correctly routed`)** — Stage 11 (10–20 Philly users over 2 weeks), not started.
 - **4G cellular end-to-end latency** — not measured yet (Stage 8 measured on local loopback/Wi-Fi only).
-- **Hosted deployment cost, memory, and uptime** — Stage 12, not started.
+- **Long-term production uptime and usage** — the first uptime probe passed on the $0 Vercel Hobby and Neon Free deployment. [Stage 12 production verification](measurements/deploy-2026-12-07.md)
 - **Lightweight CI 20-photo smoke evaluation** — planned for Stage 13 hardening.
 - **Unsupported-input abstention rule** — experimental cosine-contrast rule admitted `1/5` locked-test unsupported controls (`train-report-2026-12-05.json`), so abstention is disabled in v1 and resident confirmation is mandatory.
 

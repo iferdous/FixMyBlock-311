@@ -2,7 +2,8 @@
 
 [Public frontend](https://fixmyblock-liard.vercel.app/) ·
 [Canonical GitHub repository](https://github.com/iferdous/FixMyBlock-311) ·
-[Vercel deployments](https://vercel.com/ismam-s-space/fixmyblock/deployments)
+[Vercel deployments](https://vercel.com/ismam-s-space/fixmyblock/deployments) ·
+[Production measurements](measurements/deploy-2026-12-07.md)
 
 ## Hosting and billing
 
