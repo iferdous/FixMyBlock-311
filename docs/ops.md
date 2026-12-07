@@ -51,10 +51,10 @@ fails readiness. Vercel's runtime logs show startup and database errors.
 
 ## Restore and refresh 311 history
 
-The Vercel Marketplace binding provides sensitive `POSTGRES_URL_NON_POOLING` to
-the trusted project deployments. An explicit server `DATABASE_URL` overrides
-that alias. GitHub Actions uses the encrypted repository `DATABASE_URL` secret
-with a direct Neon TLS connection. A Vite variable is used only for the public
+Vercel uses the dedicated server-only `FIXMYBLOCK_DATABASE_URL` secret with the
+verified direct Neon TLS configuration. It takes priority over any Marketplace
+variables. GitHub Actions uses the same direct connection in its encrypted
+repository `DATABASE_URL` secret. A Vite variable is used only for the public
 API path. Keep database credentials out of the browser bundle and receipts.
 
 The production database was bootstrapped from the SSK's sealed Stage 2 archive
