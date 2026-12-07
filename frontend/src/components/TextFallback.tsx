@@ -65,8 +65,7 @@ export function TextFallback({
 
       {apiOffline ? (
         <p className="alert alert--info" role="note" style={{ marginTop: 0 }}>
-          Live API is disconnected — text matching needs the local backend running, or switch back
-          to the saved demo photos.
+          Text matching needs the live service. Try again or switch to a saved demo photo.
         </p>
       ) : null}
 

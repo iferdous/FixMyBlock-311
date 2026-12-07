@@ -1,6 +1,7 @@
 """Bounded, per-process sliding windows for the public endpoints."""
 
 from collections import OrderedDict, deque
+from ipaddress import ip_address
 from math import ceil
 from threading import Lock
 from time import monotonic
@@ -14,13 +15,21 @@ MAX_CLIENTS = 4096
 
 
 class SlidingWindow:
-    def __init__(self, maximum: int):
+    def __init__(self, maximum: int, *, trust_vercel_client_ip: bool = False):
         self.maximum = maximum
+        self.trust_vercel_client_ip = trust_vercel_client_ip
         self._lock = Lock()
         self._clients: OrderedDict[str, deque[float]] = OrderedDict()
 
     def check(self, request: Request) -> None:
         client = request.client.host if request.client else "unknown"
+        if self.trust_vercel_client_ip:
+            forwarded = request.headers.get("x-vercel-forwarded-for")
+            if forwarded:
+                try:
+                    client = str(ip_address(forwarded))
+                except ValueError:
+                    pass
         retry = self._admit(client)
         if retry:
             raise ApiError(

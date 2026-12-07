@@ -3,11 +3,14 @@
 from datetime import UTC, datetime
 
 import pytest
+from fastapi import Request
 from fastapi.testclient import TestClient
 
 from app.classify import MODEL_VERSION, Classifier
 from app.config import Settings
 from app.database import Database
+from app.errors import ApiError
+from app.limits import SlidingWindow
 from app.main import create_app, get_database
 from app.schemas import HistoryTableResponse, NearbyResponse, WaitTimeResponse
 
@@ -107,6 +110,27 @@ def test_prefixed_api_routes_and_openapi_share_the_public_prefix(monkeypatch):
         assert api.get("/ready").status_code == 404
         assert "/api/classify" in api.get("/api/openapi.json").json()["paths"]
         assert "/api/openapi.json" in api.get("/api/docs").text
+
+
+def test_only_vercel_rate_limits_use_platform_client_addresses():
+    def request(address):
+        return Request(
+            {
+                "type": "http",
+                "client": ("10.0.0.1", 1234),
+                "headers": [(b"x-vercel-forwarded-for", address.encode())],
+            }
+        )
+
+    local = SlidingWindow(1)
+    hosted = SlidingWindow(1, trust_vercel_client_ip=True)
+    local.check(request("192.0.2.1"))
+    hosted.check(request("192.0.2.1"))
+    hosted.check(request("192.0.2.2"))
+    with pytest.raises(ApiError):
+        local.check(request("192.0.2.2"))
+    with pytest.raises(ApiError):
+        hosted.check(request("192.0.2.1"))
 
 
 def test_health_and_openapi(client):

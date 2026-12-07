@@ -131,7 +131,7 @@ export async function classifyText(
     throw new ApiClientError(
       0,
       "NETWORK_ERROR",
-      "Text matching requires the live API, which is currently unavailable. Connect the local API or switch back to the saved demo photos.",
+      "The live service is unavailable. Try again or switch to a saved demo photo.",
     );
   }
 }

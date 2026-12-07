@@ -44,6 +44,8 @@ FROM app AS vercel
 COPY --from=checkpoint --chmod=0444 /open_clip_model.safetensors /opt/open_clip_model.safetensors
 ENV MODEL_PATH=/opt/open_clip_model.safetensors \
     API_PREFIX=/api \
+    TRUST_VERCEL_CLIENT_IP=true \
+    ALLOWED_ORIGINS=https://fixmyblock-liard.vercel.app \
     CLIP_THREADS=1
 
 FROM app AS standard

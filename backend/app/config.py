@@ -19,6 +19,7 @@ class Settings(BaseSettings):
 
     database_url: SecretStr | None = None
     api_prefix: Literal["", "/api"] = ""
+    trust_vercel_client_ip: bool = False
     clip_model: str = CLIP_MODEL
     clip_pretrained: str = CLIP_PRETRAINED
     prompt_version: str = "v1"

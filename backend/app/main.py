@@ -105,8 +105,8 @@ class ApiCORSMiddleware(CORSMiddleware):
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings if settings is not None else Settings()
-    classify_limit = SlidingWindow(30)
-    history_limit = SlidingWindow(120)
+    classify_limit = SlidingWindow(30, trust_vercel_client_ip=settings.trust_vercel_client_ip)
+    history_limit = SlidingWindow(120, trust_vercel_client_ip=settings.trust_vercel_client_ip)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
