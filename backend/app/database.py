@@ -91,13 +91,14 @@ class Database:
             result = self.reader(conn).nearby_reports(conn, lat, lon, category)
         return NearbyResponse(days=DEFAULT_NEARBY_DAYS, **result)
 
-    def wait_time(self, category: str, zip_code: str, service_name: str) -> WaitTimeResponse:
+    def wait_time(self, category: str, zip_code: str | None, service_name: str) -> WaitTimeResponse:
         with self.connection() as conn:
             history = self.reader(conn)
-            result = history.median_wait_time(conn, category, zip_code)
-            city = result.get("citywide_fallback")
-            if city is None:
-                city = history.citywide_median(conn, category)
+            if zip_code is None:
+                result = city = history.citywide_median(conn, category)
+            else:
+                result = history.median_wait_time(conn, category, zip_code)
+                city = result.get("citywide_fallback") or history.citywide_median(conn, category)
         return WaitTimeResponse(
             category=category,
             service_name=service_name,

@@ -287,6 +287,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["Cache-Control"] = HISTORY_CACHE
         return result
 
+    @app.get("/history/citywide", summary="Read citywide historical time to close")
+    def citywide_history(
+        request: Request,
+        response: Response,
+        database: Annotated[Database, Depends(get_database)],
+        category: Annotated[str, CATEGORY],
+    ) -> WaitTimeResponse:
+        history_limit.check(request)
+        route = category_route(request, category)
+        result = database.wait_time(category, None, route.service_name)
+        response.headers["Cache-Control"] = HISTORY_CACHE
+        return result
+
     @app.get("/history/table", summary="Page through the eligible ZIP medians")
     def history_table(
         request: Request,

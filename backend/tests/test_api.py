@@ -120,6 +120,7 @@ def test_health_and_openapi(client):
         "/classify/text",
         "/nearby",
         "/history",
+        "/history/citywide",
         "/history/table",
         "/pilot/feedback",
     }
