@@ -151,7 +151,13 @@ async function run() {
     const consoleErrors = [];
     desktop.on("pageerror", (err) => consoleErrors.push(err.message));
 
-    if (args.blockApi) await desktop.route("**/api/**", (route) => route.abort());
+    let blockedRequests = 0;
+    if (args.blockApi) {
+      await desktop.route("**/api/**", (route) => {
+        blockedRequests += 1;
+        return route.abort();
+      });
+    }
     const coldStart = performance.now();
     await desktop.goto(baseUrl, { waitUntil: "domcontentloaded" });
     await desktop.getByRole("heading", { name: "What is it?" }).waitFor({ timeout: 10000 });
@@ -208,6 +214,7 @@ async function run() {
 
     const savedCases = args.expectMode === "demo" ? await checkSavedCases(desktop) : null;
     const residentInputs = args.verifyInputs ? await checkResidentInputs(desktop) : null;
+    if (args.blockApi) assert.ok(blockedRequests > 0, "The outage test never blocked an API request");
 
     // Verify 375 px mobile viewport keeps answer cards above the map.
     const mobile = await browser.newPage({ viewport: { width: 375, height: 812 } });
@@ -232,7 +239,7 @@ async function run() {
       demo_click_ms: roundTimingsMs,
       saved_cases: savedCases,
       resident_inputs: residentInputs,
-      blocked_api: args.blockApi,
+      blocked_api_requests: blockedRequests,
       mobile_answer_y: Math.round(answerBox.y),
       mobile_map_y: Math.round(mapBox.y),
     };
