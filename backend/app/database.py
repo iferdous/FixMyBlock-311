@@ -62,6 +62,15 @@ class Database:
         except ApiError:
             return False
 
+    def require_history(self) -> None:
+        with self.connection() as conn:
+            self.reader(conn)
+            if not conn.execute(
+                "SELECT EXISTS (SELECT 1 FROM service_requests) "
+                "AND EXISTS (SELECT 1 FROM routing WHERE in_scope)"
+            ).fetchone()[0]:
+                raise ApiError(503, "HISTORY_UNAVAILABLE", "The 311 snapshot is incomplete.")
+
     def reader(self, conn) -> History:
         # Check the current completed snapshot before any cached read.
         snapshot = HistorySnapshot.load(conn)

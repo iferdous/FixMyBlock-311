@@ -176,6 +176,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             db="ok" if database_ready else "unavailable",
         )
 
+    @app.get("/ready", summary="Check that the model and restored 311 history can serve traffic")
+    def ready(
+        response: Response,
+        database: Annotated[Database, Depends(get_database)],
+        classifier: Annotated[Classifier | None, Depends(get_classifier)],
+    ) -> HealthResponse:
+        response.headers["Cache-Control"] = "no-store"
+        if classifier is None:
+            raise ApiError(503, "MODEL_UNAVAILABLE", "The photo model is unavailable.")
+        database.require_history()
+        return HealthResponse(
+            status="ok",
+            model=settings.clip_model,
+            model_version=MODEL_VERSION,
+            model_ready=True,
+            db="ok",
+        )
+
     @app.post(
         "/classify",
         summary="Rank the supported Philly311 categories from a photo",

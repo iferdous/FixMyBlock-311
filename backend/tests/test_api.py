@@ -26,6 +26,9 @@ class StubDatabase(Database):
     def ready(self):
         return True
 
+    def require_history(self):
+        pass
+
     def nearby(self, lat, lon, category):
         if lat is None or lon is None:
             return super().nearby(lat, lon, category)
@@ -104,6 +107,7 @@ def test_health_and_openapi(client):
         "model_ready": True,
     }
     assert client.get("/health").status_code == 200
+    assert client.get("/ready").json()["status"] == "ok"
     docs = client.get("/docs")
     assert docs.status_code == 200
     assert "SwaggerUIBundle" in docs.text and "/openapi.json" in docs.text
@@ -111,6 +115,7 @@ def test_health_and_openapi(client):
     assert schema["info"]["title"] == "FixMyBlock Philly"
     assert set(schema["paths"]) == {
         "/health",
+        "/ready",
         "/classify",
         "/classify/text",
         "/nearby",
@@ -133,11 +138,20 @@ def test_unavailable_dependencies_are_visible_and_location_is_optional(monkeypat
         status = api.get("/health").json()
         assert status["status"] == "degraded"
         assert status["db"] == "unavailable" and status["model_ready"] is False
+        assert api.get("/ready").status_code == 503
         assert api.post("/classify").json()["code"] == "MODEL_UNAVAILABLE"
         result = api.get("/nearby", params={"category": "pothole", "lat": 39.9})
         assert result.status_code == 200 and result.json()["reason"] == "no_location"
         error = api.get("/history", params={"category": "pothole", "zip_code": "19143"})
         assert error.status_code == 503 and error.json()["code"] == "DATABASE_UNAVAILABLE"
+
+
+def test_readiness_requires_more_than_a_responding_database(client, monkeypatch):
+    monkeypatch.setattr(StubDatabase, "require_history", Database.require_history)
+    assert client.get("/health").json()["status"] == "ok"
+    response = client.get("/ready")
+    assert response.status_code == 503
+    assert response.json()["code"] == "DATABASE_UNAVAILABLE"
 
 
 def test_nearby_preserves_full_counts_and_never_caches_location(client):
