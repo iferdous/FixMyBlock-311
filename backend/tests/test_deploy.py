@@ -10,8 +10,8 @@ import yaml
 from pydantic import ValidationError
 
 from app.classify import load_classifier
-from ml.clip import CHECKPOINT_REVISION, CHECKPOINT_SHA256
 from app.config import Settings
+from ml.clip import CHECKPOINT_REVISION, CHECKPOINT_SHA256
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -50,7 +50,10 @@ def test_dockerfile_exposes_8000_uses_cpu_wheels_and_excludes_local_weights_and_
     copy_lines = [
         line.strip() for line in text.splitlines() if line.strip().upper().startswith("COPY ")
     ]
-    public_checkpoint = "COPY --from=checkpoint --chmod=0444 /open_clip_model.safetensors /opt/open_clip_model.safetensors"
+    public_checkpoint = (
+        "COPY --from=checkpoint --chmod=0444 "
+        "/open_clip_model.safetensors /opt/open_clip_model.safetensors"
+    )
     assert public_checkpoint in copy_lines
     copy_lines.remove(public_checkpoint)
     for line in copy_lines:
@@ -119,9 +122,11 @@ def test_allow_model_download_flag_triggers_hub_load_without_local_checkpoint(mo
     )
 
     # Disabled cleanly when local checkpoint is absent and download is off
-    assert load_classifier(Settings(allow_model_download=False, model_path=None, fixmyblock_root=None)) is None
+    offline = Settings(allow_model_download=False, model_path=None, fixmyblock_root=None)
+    assert load_classifier(offline) is None
 
     # Enabled cleanly when allow_model_download=True
-    clf = load_classifier(Settings(allow_model_download=True, model_path=None, fixmyblock_root=None))
+    online = Settings(allow_model_download=True, model_path=None, fixmyblock_root=None)
+    clf = load_classifier(online)
     assert clf is not None
     assert seen["checkpoint"] is None
