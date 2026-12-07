@@ -62,7 +62,10 @@ def run_probe(
     """Probe the live Stage 12 API and return a structured measurement receipt."""
     photo_bytes = photo_path.read_bytes()
     base = api_url.rstrip("/")
-    with httpx.Client(base_url=base, timeout=30.0, trust_env=False) as client:
+    with httpx.Client(base_url=base, timeout=45.0, trust_env=False) as client:
+        ready_timing, ready = time_calls(lambda: client.get("/ready"), rounds=1)
+        if ready.get("status") != "ok":
+            raise RuntimeError("Live /ready did not confirm model and data readiness.")
         health_headers = {"Origin": frontend_origin} if frontend_origin else {}
         health_resp = client.get("/health", headers=health_headers).raise_for_status()
         health = health_resp.json()
@@ -72,6 +75,21 @@ def run_probe(
             cors_ok = validate_cors_origin(
                 health_resp.headers.get("access-control-allow-origin"),
                 frontend_origin,
+            )
+            preflight = client.options(
+                "/classify/text",
+                headers=health_headers
+                | {
+                    "Access-Control-Request-Method": "POST",
+                    "Access-Control-Request-Headers": "content-type",
+                },
+            )
+            cors_ok = (
+                cors_ok
+                and preflight.is_success
+                and validate_cors_origin(
+                    preflight.headers.get("access-control-allow-origin"), frontend_origin
+                )
             )
             if not cors_ok:
                 raise RuntimeError(
@@ -98,6 +116,30 @@ def run_probe(
             lambda: client.get("/history", params={"category": "pothole", "zip_code": zip_code}),
             rounds=rounds,
         )
+        _, text_body = time_calls(
+            lambda: client.post(
+                "/classify/text", json={"description": "A deep pothole in the asphalt roadway"}
+            ),
+            rounds=1,
+        )
+        citywide = client.get("/history/citywide", params={"category": "pothole"})
+        citywide_body = citywide.raise_for_status().json()
+
+    for mode, body in (("photo", classify_body), ("text", text_body)):
+        if (
+            body.get("match_mode") != mode
+            or len({item["category"] for item in body.get("predictions", [])}) != 3
+            or not body.get("requires_confirmation")
+        ):
+            raise RuntimeError(
+                f"Live {mode} classification did not return three valid suggestions."
+            )
+    if not nearby_body.get("available") or not nearby_body.get("as_of"):
+        raise RuntimeError("The nearby query did not return live snapshot context.")
+    if history_body.get("zip_code") != zip_code or history_body.get("median_days") is None:
+        raise RuntimeError("The ZIP query did not return a measured median for the expected ZIP.")
+    if citywide_body.get("zip_code") is not None or citywide_body.get("n", 0) < 10:
+        raise RuntimeError("The citywide query did not return a measured citywide cohort.")
 
     return {
         "measured_at": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -105,6 +147,9 @@ def run_probe(
         "frontend_origin": frontend_origin,
         "cors_ok": cors_ok,
         "health": health,
+        "first_ready_ms": ready_timing["p50_ms"],
+        "text": {"top_category": text_body["top_category"], "eval_n": text_body.get("eval_n")},
+        "citywide_pothole": {"median_days": citywide_body["median_days"], "n": citywide_body["n"]},
         "classify": classify_timing
         | {
             "top_category": classify_body.get("top_category"),
@@ -122,6 +167,7 @@ def run_probe(
             "zip_code": zip_code,
             "median_days": history_body.get("median_days"),
             "n": history_body.get("n"),
+            "as_of": history_body.get("as_of"),
             "p95_target_ms": 500,
         },
     }
