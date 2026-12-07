@@ -1,3 +1,5 @@
+import { ApiClientError } from "./apiError";
+import { prepareHostedPhoto } from "./upload";
 import type {
   ClassifyResponse,
   HealthResponse,
@@ -7,21 +9,9 @@ import type {
   WaitTimeResponse,
 } from "./types";
 
+export { ApiClientError } from "./apiError";
+
 const DEFAULT_API_BASE_URL = "http://127.0.0.1:8000";
-
-export class ApiClientError extends Error {
-  readonly status: number;
-  readonly code: string;
-  readonly userMessage: string;
-
-  constructor(status: number, code: string, userMessage: string) {
-    super(userMessage);
-    this.name = "ApiClientError";
-    this.status = status;
-    this.code = code;
-    this.userMessage = userMessage;
-  }
-}
 
 export function resolveApiBaseUrl(override?: string): string {
   const configured = override ?? import.meta.env.VITE_API_BASE_URL ??
@@ -76,14 +66,16 @@ export async function classifyPhoto(
   baseUrl?: string,
   signal?: AbortSignal,
 ): Promise<ClassifyResponse> {
+  const base = requireApiBaseUrl(baseUrl);
+  const upload = base === "/api" ? await prepareHostedPhoto(photo, filename) : { photo, filename };
   const form = new FormData();
-  form.append("photo", photo, filename);
+  form.append("photo", upload.photo, upload.filename);
   if (location) {
     form.append("lat", String(location.lat));
     form.append("lon", String(location.lon));
   }
   try {
-    const response = await fetch(`${requireApiBaseUrl(baseUrl)}/classify`, {
+    const response = await fetch(`${base}/classify`, {
       method: "POST",
       body: form,
       signal,
