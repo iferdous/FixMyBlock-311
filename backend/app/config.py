@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from ml.prompts import CLIP_MODEL, CLIP_PRETRAINED
@@ -17,7 +17,10 @@ UPLOAD_OVERHEAD = 64 * 1024
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=ROOT / ".env", extra="ignore")
 
-    database_url: SecretStr | None = None
+    database_url: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("database_url", "POSTGRES_URL_NON_POOLING"),
+    )
     api_prefix: Literal["", "/api"] = ""
     trust_vercel_client_ip: bool = False
     clip_model: str = CLIP_MODEL

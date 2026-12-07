@@ -130,3 +130,16 @@ def test_allow_model_download_flag_triggers_hub_load_without_local_checkpoint(mo
     clf = load_classifier(online)
     assert clf is not None
     assert seen["checkpoint"] is None
+
+
+def test_vercel_neon_binding_uses_direct_database_url_as_fallback(monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("POSTGRES_URL_NON_POOLING", "postgresql://neon.invalid/db")
+    assert (
+        Settings(_env_file=None).database_url.get_secret_value() == "postgresql://neon.invalid/db"
+    )
+    monkeypatch.setenv("DATABASE_URL", "postgresql://custom.invalid/db")
+    assert (
+        Settings(_env_file=None).database_url.get_secret_value() == "postgresql://custom.invalid/db"
+    )
+    assert Settings(database_url=None).database_url is None
