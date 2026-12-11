@@ -113,7 +113,7 @@ Measured **2026-12-05** across 10 randomly sampled Philadelphia ZIPs (`seed=42`:
 ## 7. What is NOT measured yet
 
 - **Precision / recall on real Philadelphia resident photos** — Stage 5 field collection is deferred (Ismam cannot self-collect in Philly right now); v1 photo metrics use curated Wikimedia Commons cohorts (`n=60` and `n=30`), where CLIP pretraining overlap and capture differences remain unknown.
-- **Pilot routing accuracy (`# correctly routed`)** — Stage 11 (10–20 Philly users over 2 weeks), not started.
+- **Pilot routing accuracy (`# correctly routed`)** — the resident pilot still needs participant observations.
 - **4G cellular end-to-end latency** — not measured yet (Stage 8 measured on local loopback/Wi-Fi only).
 - **Long-term production uptime and usage** — the first uptime probe passed on the $0 Vercel Hobby and Neon Free deployment. [Stage 12 production verification](measurements/deploy-2026-12-07.md)
 - **Lightweight CI 20-photo smoke evaluation** — planned for Stage 13 hardening.
@@ -124,3 +124,15 @@ Measured **2026-12-05** across 10 randomly sampled Philadelphia ZIPs (`seed=42`:
 1. **Pothole vs. Dangerous Sidewalk (`eval-zero-shot-2026-12-04.md`, `train-report-2026-12-05.md`):** Close crops or curbside potholes next to broad pedestrian concrete lose travel-lane context and are misclassified as `sidewalk` (lowering locked-test `sidewalk` precision to **71.4%**).
 2. **Illegal Dumping vs. Abandoned Vehicle (`eval-zero-shot-2026-12-04.md`):** Dumped vehicle parts and exposed wiring in a clearing triggered a **0.991** match score for `abandoned_vehicle` instead of `illegal_dumping` (true class ranked #2).
 3. **Wide-scene streetlight outages & small vehicles (`train-report-2026-12-05.md`):** A missing lamp head or small rusted vehicle in a wide street scene dropped below dominant street/sidewalk visual cues; additionally, all **6** Stage 4 controls and **5** locked-test controls received forced supported labels (e.g., an operating night bus terminal with unlit-looking lamps).
+
+## 9. Independent pothole challenge (Stage 11)
+
+On 2,009 independent, annotated Rome-area road images, the shipped classifier
+ranked pothole first on **56.7% (451/795)** of pothole photos and **63.3%
+(768/1,214)** of photos annotated only with cracks or manholes. Pothole
+appeared in the top three on **97.4% (774/795)** and **98.1% (1,191/1,214)**,
+respectively. This test measures how the classifier handles a specific
+lookalike problem. Philadelphia resident behavior and performance on the
+other photo routes remain outside this benchmark.
+[Study and results](measurements/stage11-road-damage-2026-12-11.md) ·
+[Aggregate receipt](measurements/stage11-road-damage-2026-12-11.json)

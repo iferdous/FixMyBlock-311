@@ -4,6 +4,19 @@ This folder prepares the operational templates and protocol for the Stage 11 pil
 The live pilot runs on the deployed web URL (Stage 12) using the Stage 4/6 zero-shot
 model and committed demo set; Stage 5 field photo collection remains deferred and optional.
 
+## Open-data check when Philadelphia recruitment is unavailable
+
+Use the hosted [road-damage benchmark](../measurements/stage11-road-damage-2026-12-11.md)
+to check whether the shipped classifier ranks annotated potholes above similar road
+features. The results cover photo recognition. Resident routing agreement, usability,
+and click-through need observations from people using the app.
+
+A short remote usability session can use volunteers outside Philadelphia and the
+saved demo cases. Ask them to choose a category, explain what the ZIP median and
+sample count mean, and find the official 311 link. Note where they hesitate or need
+help. Stop at the official form. Keep any consent and feedback on the SSK, and
+report this as remote usability testing with the actual participant count.
+
 ## 1. Recruiting & consent (1 week before start)
 
 - **Participants:** 10 minimum, 20 maximum Philly contacts (family in Upper Darby / West

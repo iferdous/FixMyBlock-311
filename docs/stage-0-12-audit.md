@@ -1,6 +1,7 @@
 # FixMyBlock Stages 0–12 audit
 
 Reviewed December 7, 2026 against the SSK handoff and the canonical repository.
+Stage 11 evidence was added December 11, 2026.
 The records below distinguish implementation tests, research measurements, and
 resident evidence.
 
@@ -17,7 +18,7 @@ resident evidence.
 | 8 · Frontend and map | All six saved cases worked on the public Vercel site, including top three, 311 handoff, history and nearby context. The 375 px smoke check put answers above the MapLibre map. The smoke suite also supports live text, phone-sized upload and API outage checks. [Existing Stage 8 evidence](measurements/frontend-stage8-2026-12-05.md) |
 | 9 · Link-out and text | Philly311's form still returned HTTP 200 on December 7. The documented flow copies the official category and opens the city's form. The separate text matcher scored 20/20 on hand-written descriptions. [Handoff evidence](link-out.md) · [Text evaluation](measurements/eval-text-2026-12-05.md) |
 | 10 · Scoreboard | The 10-ZIP sample was 78/80 eligible pairs. The scoreboard links measurements and labels unsupported inputs, field accuracy and pilot results as open. [Scoreboard](scoreboard.md) · [ZIP sample](measurements/zip-coverage-2026-12-05.json) |
-| 11 · Pilot | The intake protocol, optional feedback and manual log templates exist. The two-week resident pilot has no completed observation record or recruitment counts. The public project is a preview until a real pilot supplies that evidence. [Pilot runbook](pilot/README.md) |
+| 11 · Pilot | An independent open-data evaluation scored 2,009 road images against the deployed photo classifier. It found strong pothole over-suggestion on cracks and manholes. Resident routing agreement, usability, and click-through remain unmeasured. [Open-data results](measurements/stage11-road-damage-2026-12-11.md) · [Pilot runbook](pilot/README.md) |
 | 12 · Hosting | Vercel Hobby serves the public frontend and pinned model from `main`. Neon Free restored 426,261 tickets. Public browser upload, text matching, ZIP and citywide history, nearby reports, and the six-case outage fallback passed. Scheduled refresh and uptime checks are enabled. [Live verification](measurements/deploy-2026-12-07.md) · [Operations](ops.md) |
 
 The source's latest requested and updated timestamps were November 3, 2026 on
