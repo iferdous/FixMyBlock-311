@@ -1,0 +1,158 @@
+{
+  "measured_at": "2026-12-11T23:20:01+00:00",
+  "revision": "bebbed3dbc71fcbba27a86fb6c549c5e84d90959",
+  "dataset": {
+    "doi": "10.5281/zenodo.18528034",
+    "license": "CC-BY-4.0",
+    "archive_sha256": "c7b7247c611efa0a12eb8b998583da496f90c9b4859e9e1de2c1b06adbb80cef",
+    "n": 2009
+  },
+  "model": "clip-ViT-B-32-zero-shot-prompts-v1",
+  "checkpoint_sha256": "ac4f8c4b88af6d963118cbf40ad93176d092abbedfcb752601ae1866352656e6",
+  "review_threshold": 0.5,
+  "results": {
+    "crack_and_manhole": {
+      "n": 171,
+      "pothole_top1": 105,
+      "pothole_top3": 169,
+      "pothole_top1_score_at_least_0_50": 93,
+      "first_suggestion": {
+        "pothole": 105,
+        "abandoned_vehicle": 57,
+        "sidewalk": 7,
+        "graffiti": 1,
+        "illegal_dumping": 1
+      }
+    },
+    "crack_only": {
+      "n": 691,
+      "pothole_top1": 426,
+      "pothole_top3": 673,
+      "pothole_top1_score_at_least_0_50": 402,
+      "first_suggestion": {
+        "pothole": 426,
+        "sidewalk": 25,
+        "abandoned_vehicle": 231,
+        "illegal_dumping": 4,
+        "graffiti": 3,
+        "streetlight": 2
+      }
+    },
+    "manhole_only": {
+      "n": 352,
+      "pothole_top1": 237,
+      "pothole_top3": 349,
+      "pothole_top1_score_at_least_0_50": 226,
+      "first_suggestion": {
+        "sidewalk": 10,
+        "abandoned_vehicle": 103,
+        "pothole": 237,
+        "streetlight": 1,
+        "graffiti": 1
+      }
+    },
+    "no_pothole_annotated": {
+      "n": 1214,
+      "pothole_top1": 768,
+      "pothole_top3": 1191,
+      "pothole_top1_score_at_least_0_50": 721,
+      "first_suggestion": {
+        "pothole": 768,
+        "sidewalk": 42,
+        "abandoned_vehicle": 391,
+        "illegal_dumping": 5,
+        "graffiti": 5,
+        "streetlight": 3
+      }
+    },
+    "no_pothole_annotated/gopro": {
+      "n": 1199,
+      "pothole_top1": 759,
+      "pothole_top3": 1176,
+      "pothole_top1_score_at_least_0_50": 712,
+      "first_suggestion": {
+        "abandoned_vehicle": 391,
+        "pothole": 759,
+        "sidewalk": 36,
+        "illegal_dumping": 5,
+        "graffiti": 5,
+        "streetlight": 3
+      }
+    },
+    "no_pothole_annotated/smartphone": {
+      "n": 15,
+      "pothole_top1": 9,
+      "pothole_top3": 15,
+      "pothole_top1_score_at_least_0_50": 9,
+      "first_suggestion": {
+        "pothole": 9,
+        "sidewalk": 6
+      }
+    },
+    "pothole_mixed": {
+      "n": 633,
+      "pothole_top1": 366,
+      "pothole_top3": 618,
+      "pothole_top1_score_at_least_0_50": 330,
+      "first_suggestion": {
+        "sidewalk": 32,
+        "pothole": 366,
+        "abandoned_vehicle": 227,
+        "illegal_dumping": 3,
+        "graffiti": 4,
+        "streetlight": 1
+      }
+    },
+    "pothole_only": {
+      "n": 162,
+      "pothole_top1": 85,
+      "pothole_top3": 156,
+      "pothole_top1_score_at_least_0_50": 77,
+      "first_suggestion": {
+        "pothole": 85,
+        "sidewalk": 10,
+        "abandoned_vehicle": 66,
+        "illegal_dumping": 1
+      }
+    },
+    "pothole_present": {
+      "n": 795,
+      "pothole_top1": 451,
+      "pothole_top3": 774,
+      "pothole_top1_score_at_least_0_50": 407,
+      "first_suggestion": {
+        "sidewalk": 42,
+        "pothole": 451,
+        "abandoned_vehicle": 293,
+        "illegal_dumping": 4,
+        "graffiti": 4,
+        "streetlight": 1
+      }
+    },
+    "pothole_present/gopro": {
+      "n": 708,
+      "pothole_top1": 383,
+      "pothole_top3": 688,
+      "pothole_top1_score_at_least_0_50": 339,
+      "first_suggestion": {
+        "pothole": 383,
+        "abandoned_vehicle": 290,
+        "illegal_dumping": 4,
+        "sidewalk": 26,
+        "graffiti": 4,
+        "streetlight": 1
+      }
+    },
+    "pothole_present/smartphone": {
+      "n": 87,
+      "pothole_top1": 68,
+      "pothole_top3": 86,
+      "pothole_top1_score_at_least_0_50": 68,
+      "first_suggestion": {
+        "sidewalk": 16,
+        "pothole": 68,
+        "abandoned_vehicle": 3
+      }
+    }
+  }
+}
