@@ -20,8 +20,8 @@ from backend.app.uploads import clean_image
 from .categories import PHOTO_CATEGORIES
 from .clip import CHECKPOINT_SHA256
 
-DATASET_DOI = "10.5281/zenodo.17834373"
-ARCHIVE_MD5 = "ef8b402e9f7ee7d2e64919f21ad6ab6a"
+DATASET_DOI = "10.5281/zenodo.18528034"
+ARCHIVE_MD5 = "317862054545467ff00be611db8ff07e"
 EXPECTED_IMAGES = 2009
 REVIEW_THRESHOLD = 0.50
 LABEL_NAMES = {
@@ -62,7 +62,7 @@ def read_scenes(archive: ZipFile) -> list[Scene]:
         if PurePosixPath(entry.filename).name == "annotations_coco.json"
     ]
     if len(annotation) != 1 or annotation[0].file_size > 16 * MIB:
-        raise ValueError("Expected one bounded COCO annotation file.")
+        raise ValueError(f"Expected one bounded COCO annotation file, found {len(annotation)}.")
     data = json.loads(archive.read(annotation[0]))
     categories = {row["id"]: LABEL_NAMES[row["name"].strip().lower()] for row in data["categories"]}
     if len(categories) != 3 or set(categories.values()) != {"pothole", "crack", "manhole"}:

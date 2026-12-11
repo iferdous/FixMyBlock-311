@@ -30,7 +30,7 @@ jobs:
       - name: Download the published archive and pinned model to runner storage
         run: |
           curl --fail --silent --show-error --location --retry 2 --max-time 180 \
-            'https://zenodo.org/api/records/17834373/files/archive.zip/content' \
+            'https://zenodo.org/api/records/18528034/files/data.zip/content' \
             --output "$RUNNER_TEMP/road-damage.zip"
           curl --fail --silent --show-error --location --retry 2 --max-time 180 \
             'https://huggingface.co/laion/CLIP-ViT-B-32-laion2B-s34B-b79K/resolve/1a25a446712ba5ee05982a381eed697ef9b435cf/open_clip_model.safetensors' \
