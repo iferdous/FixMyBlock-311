@@ -1,0 +1,48 @@
+name: Stage 11 open-data road challenge
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stage-11-open-road-damage
+  cancel-in-progress: false
+
+jobs:
+  score:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Install the locked CPU inference environment
+        run: |
+          python -m pip install --no-deps --constraint requirements.txt \
+            --index-url https://download.pytorch.org/whl/cpu torch torchvision
+          python -m pip install -r requirements.txt
+          python -m pip check
+      - name: Download the published archive and pinned model to runner storage
+        run: |
+          curl --fail --silent --show-error --location --retry 2 --max-time 180 \
+            'https://zenodo.org/api/records/17834373/files/archive.zip/content' \
+            --output "$RUNNER_TEMP/road-damage.zip"
+          curl --fail --silent --show-error --location --retry 2 --max-time 180 \
+            'https://huggingface.co/laion/CLIP-ViT-B-32-laion2B-s34B-b79K/resolve/1a25a446712ba5ee05982a381eed697ef9b435cf/open_clip_model.safetensors' \
+            --output "$RUNNER_TEMP/clip.safetensors"
+      - name: Run the released photo classifier and report aggregate counts
+        run: |
+          python -m ml.road_damage_eval --archive "$RUNNER_TEMP/road-damage.zip" \
+            --checkpoint "$RUNNER_TEMP/clip.safetensors" --revision "$GITHUB_SHA" \
+            --output "$RUNNER_TEMP/road-damage-receipt.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stage11-road-damage-receipt
+          path: ${{ runner.temp }}/road-damage-receipt.json
+          if-no-files-found: error
+          retention-days: 7
