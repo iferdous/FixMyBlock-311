@@ -86,6 +86,23 @@ test("TopThreeCard displays decimal match scores, Top-1 large, and tap-to-pick",
   expect(onSelect).toHaveBeenCalledWith("sidewalk");
 });
 
+test("TopThreeCard uses one tab stop and supports arrow-key selection", () => {
+  const onSelect = vi.fn();
+  render(<TopThreeCard classify={SAMPLE_CLASSIFY} selectedCategory="pothole" onSelectCategory={onSelect} />);
+  const radios = screen.getAllByRole("radio");
+  expect(radios.map((radio) => radio.tabIndex)).toEqual([0, -1, -1]);
+  expect(radios.every((radio) => radio.tagName === "BUTTON")).toBe(true);
+
+  radios[0].focus();
+  fireEvent.keyDown(radios[0], { key: "ArrowLeft" });
+  expect(document.activeElement).toBe(radios[2]);
+  expect(onSelect).toHaveBeenLastCalledWith("abandoned_vehicle");
+
+  fireEvent.keyDown(radios[2], { key: "ArrowDown" });
+  expect(document.activeElement).toBe(radios[0]);
+  expect(onSelect).toHaveBeenLastCalledWith("pothole");
+});
+
 test("TopThreeCard warns in review accent when Top-1 score is below 0.50", () => {
   const uncertain: ClassifyResponse = {
     ...SAMPLE_CLASSIFY,

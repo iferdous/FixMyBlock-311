@@ -1,3 +1,5 @@
+import type { KeyboardEvent } from "react";
+
 import { formatCategoryLabel, formatMatchScore } from "../routes";
 import type { ClassifyResponse } from "../types";
 
@@ -15,6 +17,23 @@ export function TopThreeCard({
   const topScore = classify.predictions[0]?.match_score ?? 0;
   const lowConfidence = topScore < 0.5;
   const isTextMode = classify.match_mode === "text";
+
+  const hasSelectedPrediction = classify.predictions.some((item) => item.category === selectedCategory);
+
+  function handleRadioKey(event: KeyboardEvent<HTMLDivElement>) {
+    const forward = event.key === "ArrowRight" || event.key === "ArrowDown";
+    const backward = event.key === "ArrowLeft" || event.key === "ArrowUp";
+    if (!forward && !backward) return;
+
+    const radios = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="radio"]'));
+    const current = radios.findIndex((radio) => radio === event.target);
+    if (current < 0) return;
+
+    event.preventDefault();
+    const next = radios[(current + (forward ? 1 : -1) + radios.length) % radios.length];
+    next.focus();
+    next.click();
+  }
 
   return (
     <section className="card" aria-labelledby="top-three-heading">
@@ -39,7 +58,7 @@ export function TopThreeCard({
         </div>
       ) : null}
 
-      <div className="prediction-list" role="radiogroup" aria-label="Top 3 category suggestions">
+      <div className="prediction-list" role="radiogroup" aria-label="Top 3 category suggestions" onKeyDown={handleRadioKey}>
         {classify.predictions.map((pred, index) => {
           const isTop = index === 0;
           const isSelected = pred.category === selectedCategory;
@@ -51,6 +70,7 @@ export function TopThreeCard({
               type="button"
               role="radio"
               aria-checked={isSelected}
+              tabIndex={isSelected || (!hasSelectedPrediction && isTop) ? 0 : -1}
               className={`prediction-item ${isTop ? "prediction-item--top" : ""} ${
                 isSelected ? "prediction-item--selected" : ""
               }`}
