@@ -2,8 +2,7 @@
 
 Single source of truth for all measured metrics in `README.md`. Every number below traces to
 a checked-in receipt under `docs/measurements/` with its sample size `n`, date, dataset scope,
-and reproduction command. On-demand re-measurement is used in v1; a lightweight 20-photo CI
-smoke eval is planned for Stage 13 hardening.
+and reproduction command. A fixed 20-photo CI smoke test checks the evaluation workflow on every push.
 
 ## 1. Receipt inventory
 
@@ -21,6 +20,7 @@ smoke eval is planned for Stage 13 hardening.
 | [api-benchmark-apple-silicon-2026-12-05.json](measurements/api-benchmark-apple-silicon-2026-12-05.json) | Stage 7 | 2026-12-05 | Apple M1 virtual runner `/classify` latency (`n=20`) | `python -m scripts.benchmark_api --photo ...` |
 | [frontend-stage8-2026-12-05.json](measurements/frontend-stage8-2026-12-05.json) | Stage 8 | 2026-12-05 | Headless Chrome cold load & 5-round click latency | `npm --prefix frontend run smoke -- --rounds 5` |
 | [eval-text-2026-12-05.json](measurements/eval-text-2026-12-05.json) | Stage 9 | 2026-12-05 | OpenCLIP text-mode (`text-v1`) vs keyword rules on 20 descriptions | `python -m ml.eval_text` |
+| [stage13-hardening-2026-12-15.md](measurements/stage13-hardening-2026-12-15.md) | Stage 13 | 2026-12-15 | 20-photo CI smoke, Python coverage, and live hardening checks | `python -m ml.evaluate --smoke` |
 
 Note: No separate `eval-finetuned-*.json` receipt was emitted because neither Stage 6 candidate
 cleared the `+5` percentage-point validation gate (`18/18` required), so `train-report-2026-12-05.json`
@@ -116,7 +116,6 @@ Measured **2026-12-05** across 10 randomly sampled Philadelphia ZIPs (`seed=42`:
 - **Pilot routing accuracy (`# correctly routed`)** — the resident pilot still needs participant observations.
 - **4G cellular end-to-end latency** — not measured yet (Stage 8 measured on local loopback/Wi-Fi only).
 - **Long-term production uptime and usage** — the first uptime probe passed on the $0 Vercel Hobby and Neon Free deployment. [Stage 12 production verification](measurements/deploy-2026-12-07.md)
-- **Lightweight CI 20-photo smoke evaluation** — planned for Stage 13 hardening.
 - **Unsupported-input abstention rule** — experimental cosine-contrast rule admitted `1/5` locked-test unsupported controls (`train-report-2026-12-05.json`), so abstention is disabled in v1 and resident confirmation is mandatory.
 
 ## 8. What the model gets wrong

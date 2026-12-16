@@ -6,7 +6,7 @@
 
 **Public preview** · [Try FixMyBlock Philly](https://fixmyblock-liard.vercel.app/). The
 six saved cases are available during API outages. [Deployment and verification](docs/ops.md) ·
-[Stages 0–12 audit](docs/stage-0-12-audit.md)
+[Stages 0–12 audit](docs/stage-0-12-audit.md) · [Stage 13 verification](docs/measurements/stage13-hardening-2026-12-15.md)
 
 [![CI](https://github.com/iferdous/FixMyBlock-311/actions/workflows/ci.yml/badge.svg)](https://github.com/iferdous/FixMyBlock-311/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11-blue)
