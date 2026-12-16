@@ -12,7 +12,7 @@ from PIL.PngImagePlugin import PngInfo
 from starlette import formparsers
 
 from app.classify import MODEL_VERSION, Classifier, evaluation_note
-from app.config import Settings
+from app.config import MIB, Settings
 from app.main import create_app, get_classifier
 
 RANKED = [("pothole", 0.81), ("sidewalk", 0.14), ("streetlight", 0.03)]
@@ -108,6 +108,7 @@ def test_png_is_supported_and_its_text_metadata_is_removed(photo_client):
     [
         (b"plain text", "text/plain", 415, "UNSUPPORTED_MEDIA_TYPE"),
         (b"GIF89a", "image/jpeg", 415, "UNSUPPORTED_MEDIA_TYPE"),
+        (b"plain text with a .jpg name", "image/jpeg", 415, "UNSUPPORTED_MEDIA_TYPE"),
         (b"\xff\xd8\xffcorrupt", "image/jpeg", 422, "INVALID_IMAGE"),
         (b"x" * (10 * 1024 * 1024 + 1), "image/jpeg", 413, "PAYLOAD_TOO_LARGE"),
         (jpeg((4001, 20)), "image/jpeg", 413, "IMAGE_TOO_LARGE"),
@@ -122,6 +123,14 @@ def test_rejects_unsupported_undecodable_or_oversized_uploads(
     assert set(response.json()) == {"detail", "code"}
     assert response.json()["code"] == code
     assert not calls
+
+
+def test_upload_accepts_the_exact_application_limit(photo_client):
+    client, calls, _ = photo_client
+    photo = jpeg().ljust(10 * MIB, b"\0")
+    response = upload(client, photo)
+    assert response.status_code == 200
+    assert len(calls) == 1
 
 
 def test_body_limit_applies_without_content_length(photo_client):

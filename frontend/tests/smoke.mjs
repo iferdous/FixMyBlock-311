@@ -19,6 +19,7 @@ function parseArgs(argv) {
     port: 4173,
     blockApi: false,
     verifyInputs: false,
+    verifyAccessibility: false,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
@@ -28,6 +29,7 @@ function parseArgs(argv) {
     else if (flag === "--output") args.output = argv[++i];
     else if (flag === "--block-api") args.blockApi = true;
     else if (flag === "--verify-inputs") args.verifyInputs = true;
+    else if (flag === "--verify-accessibility") args.verifyAccessibility = true;
     else if (flag === "--port") args.port = Number(argv[++i]);
   }
   return args;
@@ -106,7 +108,7 @@ async function checkResidentInputs(page) {
     return canvas.toDataURL("image/jpeg", 0.9).split(",")[1];
   });
   const image = Buffer.from(jpeg, "base64");
-  const original = Buffer.alloc(Math.max(image.length, 5 * 1024 * 1024));
+  const original = Buffer.alloc(Math.max(image.length, 10 * 1024 * 1024));
   image.copy(original);
   const uploadResponse = page.waitForResponse((response) =>
     new URL(response.url()).pathname === "/api/classify" && response.request().method() === "POST");
@@ -123,6 +125,55 @@ async function checkResidentInputs(page) {
   assert.equal(await page.getByRole("radio").count(), 3);
   await page.getByText(/citywide median, based on/).waitFor();
   return { text_matches: 3, phone_input_bytes: original.length, uploaded_photo_bytes: uploadedPhotoBytes };
+}
+
+async function checkAccessibility(page) {
+  const photos = page.locator(".demo-strip img, .active-photo-preview img");
+  const altTexts = await photos.evaluateAll((images) => images.map((image) => image.alt.trim()));
+  assert.equal(altTexts.length, 7, "Expected six thumbnails and the active photo");
+  assert.ok(altTexts.every(Boolean), "A demo photo is missing a text description");
+
+  const order = [];
+  let foundLink = false;
+  let foundCategory = false;
+  let uploadFocus = false;
+  let cameraFocus = false;
+  for (let i = 0; i < 24 && !foundLink; i += 1) {
+    await page.keyboard.press("Tab");
+    const focus = await page.evaluate(() => {
+      const element = document.activeElement;
+      const visibleTarget = element.closest(".file-button") || element;
+      const style = getComputedStyle(visibleTarget);
+      return {
+        label: (element.getAttribute("aria-label") || element.textContent || "").trim(),
+        role: element.getAttribute("role"),
+        tag: element.tagName,
+        visible: style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 1,
+      };
+    });
+    assert.ok(focus.visible, `Missing keyboard focus indicator on ${focus.label}`);
+    order.push(focus.label.split("\n")[0].trim());
+    uploadFocus ||= focus.label.startsWith("Upload a photo");
+    cameraFocus ||= focus.label.startsWith("Take a photo");
+    if (focus.role === "radio") {
+      assert.equal(focus.tag, "BUTTON");
+      assert.match(focus.label, /#1 Pothole Repair/);
+      const radios = page.getByRole("radio");
+      await page.keyboard.press("ArrowDown");
+      await radios.nth(1).waitFor();
+      assert.equal(await radios.nth(1).getAttribute("aria-checked"), "true");
+      await page.keyboard.press("ArrowUp");
+      assert.equal(await radios.nth(0).getAttribute("aria-checked"), "true");
+      foundCategory = true;
+    }
+    foundLink = focus.label.includes("Report to Philly 311");
+  }
+  assert.ok(uploadFocus && cameraFocus && foundCategory && foundLink, "Incomplete keyboard path");
+
+  const results = await page.locator("#wait-time-heading").locator("..").ariaSnapshot();
+  assert.match(results, /median/i);
+  assert.match(results, /based on[\s\S]*closed reports/i);
+  return { alt_text_photos: altTexts.length, keyboard_order: order, median_accessibility_tree: results };
 }
 
 async function run() {
@@ -193,6 +244,8 @@ async function run() {
     const badgeText = await desktop.getByTestId("api-status-badge").textContent();
     assert.ok(badgeText?.includes(expectedBadge), `Unexpected badge text: ${badgeText}`);
 
+    const accessibility = args.verifyAccessibility ? await checkAccessibility(desktop) : null;
+
     // Measure clicking a demo photo end-to-end.
     const roundTimingsMs = [];
     const targetThumb = desktop.getByRole("button", { name: /Graffiti Removal/i });
@@ -228,9 +281,28 @@ async function run() {
     if (args.blockApi) assert.ok(blockedRequests > 0, "The outage test never blocked an API request");
 
     // Verify 375 px mobile viewport keeps answer cards above the map.
-    const mobile = await browser.newPage({ viewport: { width: 375, height: 812 } });
+    const mobile = await browser.newPage({
+      viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true,
+    });
+    if (args.blockApi) await mobile.route("**/api/**", (route) => route.abort());
+    const mobileStart = performance.now();
     await mobile.goto(baseUrl, { waitUntil: "domcontentloaded" });
     await mobile.getByRole("heading", { name: "What is it?" }).waitFor({ timeout: 10000 });
+    const mobileFirstCardMs = performance.now() - mobileStart;
+    const cardOrder = await mobile.locator("#top-three-heading, #routing-heading, #wait-time-heading, #duplicates-heading").evaluateAll((headings) => headings.map((heading) => heading.id));
+    assert.deepEqual(cardOrder, ["top-three-heading", "routing-heading", "wait-time-heading", "duplicates-heading"]);
+    const overflow = await mobile.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    assert.equal(overflow, 0, "Mobile page scrolls horizontally");
+    if (args.blockApi) {
+      await mobile.getByTestId("api-status-badge").filter({ hasText: "Saved demo only" }).waitFor();
+    }
+    const mobileDemoStart = performance.now();
+    await mobile.getByRole("button", { name: /Graffiti Removal/i }).tap();
+    await mobile.getByRole("radio", { name: /#1 Graffiti Removal/i }).waitFor();
+    await mobile.locator("#duplicates-heading").waitFor();
+    const mobileDemoMs = performance.now() - mobileDemoStart;
+    const link = await mobile.getByRole("link", { name: /Report to Philly 311/ }).getAttribute("href");
+    assert.equal(link, "https://iframe.publicstuff.com/#?client_id=242");
     const answerBox = await mobile.getByRole("heading", { name: "What is it?" }).boundingBox();
     const mapBox = await mobile.locator(".map-shell").boundingBox();
     assert.ok(answerBox && mapBox, "Missing mobile bounding boxes");
@@ -250,6 +322,10 @@ async function run() {
       demo_click_ms: roundTimingsMs,
       saved_cases: savedCases,
       resident_inputs: residentInputs,
+      accessibility,
+      mobile_first_card_ms: Number(mobileFirstCardMs.toFixed(2)),
+      mobile_demo_ms: Number(mobileDemoMs.toFixed(2)),
+      mobile_horizontal_overflow_px: overflow,
       blocked_api_requests: blockedRequests,
       mobile_answer_y: Math.round(answerBox.y),
       mobile_map_y: Math.round(mapBox.y),
