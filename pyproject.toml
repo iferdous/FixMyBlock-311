@@ -11,3 +11,6 @@ testpaths = ["backend/tests", "ml", "scripts"]
 pythonpath = [".", "backend", "ml"]
 markers = ["integration: requires a PostGIS database or external network access"]
 addopts = "-m 'not integration'"
+
+[tool.coverage.run]
+omit = ["*/test_*.py"]

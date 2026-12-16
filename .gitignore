@@ -37,3 +37,6 @@ dist/
 docs/pilot/invite-list*
 docs/pilot/feedback-log.md
 data/photos/volunteered/
+
+# Local coverage results
+.coverage
