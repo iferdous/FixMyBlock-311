@@ -57,16 +57,26 @@ def smoke_rows(source: Commons, images: Path, photos: list[dict]) -> list[dict]:
     images.mkdir(parents=True, exist_ok=True)
     pages = {page["pageid"]: page for page in source.metadata(sorted(assets))}
     rows = []
+    mismatches = []
     for row in photos:
         photo_id = row["photo_id"]
         item = candidate(pages.get(row["source_asset_id"], {}), row["category"])
         if item is None or item["licence_id"] != row["licence_id"]:
-            raise ValueError(f"{photo_id} no longer matches its reviewed Commons licence.")
+            mismatches.append(f"{photo_id}: source licence or metadata changed")
+            continue
         filename = f"{photo_id}.jpg"
         url = item["original_url"] if row["original_download"] else item["media_url"]
-        if source.photo(url, images / filename) != row["sha256"]:
-            raise ValueError(f"{photo_id} no longer matches its reviewed image digest.")
+        try:
+            digest = source.photo(url, images / filename)
+        except (httpx.HTTPError, ValueError) as error:
+            mismatches.append(f"{photo_id}: {type(error).__name__}")
+            continue
+        if digest != row["sha256"]:
+            mismatches.append(f"{photo_id}: reviewed SHA-256 changed")
+            continue
         rows.append(row | {"filename": filename, "pool": "baseline", "group_id": photo_id})
+    if mismatches:
+        raise ValueError("Stage 4 smoke photo verification failed:\n" + "\n".join(mismatches))
     return rows
 
 
