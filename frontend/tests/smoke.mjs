@@ -170,7 +170,9 @@ async function checkAccessibility(page) {
   }
   assert.ok(uploadFocus && cameraFocus && foundCategory && foundLink, "Incomplete keyboard path");
 
-  const results = await page.locator("#wait-time-heading").locator("..").ariaSnapshot();
+  const history = page.getByRole("region", { name: "How long does it usually take?" });
+  await history.getByText(/based on[\s\S]*closed reports/i).first().waitFor();
+  const results = await history.ariaSnapshot();
   assert.match(results, /median/i);
   assert.match(results, /based on[\s\S]*closed reports/i);
   return { alt_text_photos: altTexts.length, keyboard_order: order, median_accessibility_tree: results };
@@ -280,7 +282,8 @@ async function run() {
     const residentInputs = args.verifyInputs ? await checkResidentInputs(desktop) : null;
     if (args.blockApi) assert.ok(blockedRequests > 0, "The outage test never blocked an API request");
 
-    // Verify 375 px mobile viewport keeps answer cards above the map.
+    // Stop the desktop map before measuring a fresh mobile context.
+    await desktop.close();
     const mobile = await browser.newPage({
       viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true,
     });
@@ -289,6 +292,7 @@ async function run() {
     await mobile.goto(baseUrl, { waitUntil: "domcontentloaded" });
     await mobile.getByRole("heading", { name: "What is it?" }).waitFor({ timeout: 10000 });
     const mobileFirstCardMs = performance.now() - mobileStart;
+    assert.ok(mobileFirstCardMs < 3000, `Mobile first card took ${mobileFirstCardMs.toFixed(1)} ms`);
     const cardOrder = await mobile.locator("#top-three-heading, #routing-heading, #wait-time-heading, #duplicates-heading").evaluateAll((headings) => headings.map((heading) => heading.id));
     assert.deepEqual(cardOrder, ["top-three-heading", "routing-heading", "wait-time-heading", "duplicates-heading"]);
     const overflow = await mobile.evaluate(() => document.documentElement.scrollWidth - innerWidth);
@@ -301,10 +305,14 @@ async function run() {
     await mobile.getByRole("radio", { name: /#1 Graffiti Removal/i }).waitFor();
     await mobile.locator("#duplicates-heading").waitFor();
     const mobileDemoMs = performance.now() - mobileDemoStart;
+    assert.ok(mobileDemoMs < 10000, `Mobile demo selection took ${mobileDemoMs.toFixed(1)} ms`);
     const link = await mobile.getByRole("link", { name: /Report to Philly 311/ }).getAttribute("href");
     assert.equal(link, "https://iframe.publicstuff.com/#?client_id=242");
     const answerBox = await mobile.getByRole("heading", { name: "What is it?" }).boundingBox();
-    const mapBox = await mobile.locator(".map-shell").boundingBox();
+    const map = mobile.locator(".map-shell");
+    await map.locator("canvas").waitFor({ state: "visible" });
+    await map.getByRole("button", { name: "Zoom in", exact: true }).waitFor();
+    const mapBox = await map.boundingBox();
     assert.ok(answerBox && mapBox, "Missing mobile bounding boxes");
     assert.ok(
       answerBox.y < mapBox.y,
