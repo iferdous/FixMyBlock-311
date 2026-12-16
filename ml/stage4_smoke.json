@@ -1,0 +1,165 @@
+{
+  "baseline": "docs/measurements/eval-zero-shot-2026-12-04.json",
+  "photos": [
+    {
+      "photo_id": "PUB-41003",
+      "category": "pothole",
+      "licence_id": "CC-BY-4.0",
+      "sha256": "78420221f71165d644968e8d8ae42e3005c5c874711c83d382f836af7bb50421",
+      "source_asset_id": 155150349,
+      "original_download": false
+    },
+    {
+      "photo_id": "PUB-41013",
+      "category": "pothole",
+      "licence_id": "CC-BY-4.0",
+      "sha256": "5f19a92db640a22ea06c607449a0724f19f8ef054296eeb41a7c07f495c37373",
+      "source_asset_id": 155150478,
+      "original_download": false
+    },
+    {
+      "photo_id": "PUB-41014",
+      "category": "pothole",
+      "licence_id": "CC-BY-4.0",
+      "sha256": "927029a46c523629b5b6144b85f248d05c011fc39fd7012725cc11264e089f07",
+      "source_asset_id": 155150479,
+      "original_download": false
+    },
+    {
+      "photo_id": "PUB-41020",
+      "category": "pothole",
+      "licence_id": "CC-BY-SA-4.0",
+      "sha256": "d8e408982a484ab16d8e19293729a1538d634f1459a61c6a511e5a5dad68009c",
+      "source_asset_id": 155150501,
+      "original_download": false
+    },
+    {
+      "photo_id": "PUB-42008",
+      "category": "abandoned_vehicle",
+      "licence_id": "CC-BY-3.0",
+      "sha256": "73e9f61bac80a6d0c783ff5bc0e6ef08851123ee26c35b81f20fa511d0db68bf",
+      "source_asset_id": 71591141,
+      "original_download": false
+    },
+    {
+      "photo_id": "PUB-42009",
+      "category": "abandoned_vehicle",
+      "licence_id": "CC-BY-SA-3.0",
+      "sha256": "4c3ebf9f896b7cc26b2515aabfa504f35dc100fa4365556a55e88496578cafbe",
+      "source_asset_id": 72823498,
+      "original_download": false
+    },
+    {
+      "photo_id": "PUB-43003",
+      "category": "graffiti",
+      "licence_id": "CC-BY-SA-3.0",
+      "sha256": "76ff5d3ca71793e6c2025f42378fbace89752e338d45d95c2b1e0bc1ab32bc84",
+      "source_asset_id": 22727385,
+      "original_download": false
+    },
+    {
+      "photo_id": "PUB-43007",
+      "category": "graffiti",
+      "licence_id": "CC-BY-SA-2.0",
+      "sha256": "d248e687f5f9844c98f4b73b83b6b9b64d571a3cb703757e60d40c7f6ac404a9",
+      "source_asset_id": 34928429,
+      "original_download": false
+    },
+    {
+      "photo_id": "PUB-43021",
+      "category": "graffiti",
+      "licence_id": "CC-BY-SA-4.0",
+      "sha256": "20fe3defa63ee8313eab3ade795ad7e7d28cfac66bd940936462a42d91b6e33a",
+      "source_asset_id": 77990236,
+      "original_download": false
+    },
+    {
+      "photo_id": "PUB-44002",
+      "category": "illegal_dumping",
+      "licence_id": "CC-BY-SA-2.0",
+      "sha256": "6414c7bf2017bcdd64f952bc3a04ba98c1c36ce7b8e75d3d526593383e3a4f2a",
+      "source_asset_id": 9262758,
+      "original_download": false
+    },
+    {
+      "photo_id": "PUB-44003",
+      "category": "illegal_dumping",
+      "licence_id": "CC-BY-2.0",
+      "sha256": "555a671fb52e6b2d1c87309e35fd041022a4a0b7a6cc2f57bfaa96b9f944534e",
+      "source_asset_id": 10995711,
+      "original_download": false
+    },
+    {
+      "photo_id": "PUB-44018",
+      "category": "illegal_dumping",
+      "licence_id": "CC-BY-2.0",
+      "sha256": "e1c307329f5c085e0f6c986071109cd6ac11ff6d8ba2c0c3c71f6855a7851bba",
+      "source_asset_id": 32135412,
+      "original_download": false
+    },
+    {
+      "photo_id": "PUB-45001",
+      "category": "streetlight",
+      "licence_id": "CC-BY-SA-3.0",
+      "sha256": "66c247e08df76a45c3a511e0beecfa7098981ec3c8de1221bc30a89e3ff4e378",
+      "source_asset_id": 10502204,
+      "original_download": false
+    },
+    {
+      "photo_id": "PUB-45002",
+      "category": "streetlight",
+      "licence_id": "CC-BY-SA-3.0",
+      "sha256": "1790c9c0d13fd21e711a420594e9983f470d313e8b35608da7ba59c7446060fb",
+      "source_asset_id": 11716282,
+      "original_download": false
+    },
+    {
+      "photo_id": "PUB-45006",
+      "category": "streetlight",
+      "licence_id": "CC-BY-4.0",
+      "sha256": "ceba7256bfe70a4a567c5c1d461cc7e0db1518b66efc10ff25c8be802ba3f4c6",
+      "source_asset_id": 55211649,
+      "original_download": false
+    },
+    {
+      "photo_id": "PUB-46001",
+      "category": "sidewalk",
+      "licence_id": "CC-BY-3.0",
+      "sha256": "a4be5730957b1a4564aeec41f9e8686365d0053c69f3d358d134a8f009632ac5",
+      "source_asset_id": 129642216,
+      "original_download": false
+    },
+    {
+      "photo_id": "PUB-46003",
+      "category": "sidewalk",
+      "licence_id": "CC-BY-SA-2.0",
+      "sha256": "6b729bf254f43900bf1464b0937ae0d51f5c3e376d9ec6fbe352038f98049831",
+      "source_asset_id": 83364589,
+      "original_download": false
+    },
+    {
+      "photo_id": "PUB-46014",
+      "category": "sidewalk",
+      "licence_id": "CC-BY-2.0",
+      "sha256": "0cbf1950c739c691dffa047b9ad7b2798b6e7da1c6e350c26b70e8712beada3e",
+      "source_asset_id": 10717528,
+      "original_download": false
+    },
+    {
+      "photo_id": "PUB-46021",
+      "category": "sidewalk",
+      "licence_id": "CC-BY-SA-3.0",
+      "sha256": "da7e4d5979efc26c916ad3710366904aebbd390c8aa66d6e90a68eeb1b772560",
+      "source_asset_id": 14509747,
+      "original_download": false
+    },
+    {
+      "photo_id": "PUB-52046",
+      "category": "abandoned_vehicle",
+      "licence_id": "CC-BY-SA-2.0",
+      "sha256": "93d5f61a2a4b8196b21e71c99f3cb1a718c5baf8474ce1ab036925003231c002",
+      "source_asset_id": 12442798,
+      "original_download": false
+    }
+  ]
+}

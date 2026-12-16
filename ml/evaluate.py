@@ -15,6 +15,7 @@ from statistics import mean
 from time import perf_counter
 from zoneinfo import ZoneInfo
 
+import httpx
 import torch
 
 from .categories import PHOTO_CATEGORIES, TAXONOMY_VERSION
@@ -29,13 +30,44 @@ from .clip import (
     load_model,
     rank_photo,
 )
+from .commons_photos import AGENT, Commons, candidate
 from .eval_metrics import summarize_rankings
 from .prompts import CLIP_MODEL, CLIP_PRETRAINED, PROMPT_VERSIONS
-from .public_manifest import read_public_manifest, summarize, verify_images
+from .public_manifest import PHOTO_ID, read_public_manifest, summarize, verify_images
 
 __all__ = ["classify_photo", "encode_prompts", "evaluate", "load_model"]
 
 METHODS = ("single", "ensemble")
+ROOT = Path(__file__).resolve().parents[1]
+SMOKE_FIXTURE = ROOT / "ml/stage4_smoke.json"
+SMOKE_TOLERANCE = 0.10
+
+
+def smoke_rows(source: Commons, images: Path, photos: list[dict]) -> list[dict]:
+    ids = {row["photo_id"] for row in photos}
+    assets = {row["source_asset_id"] for row in photos}
+    if (
+        len(photos) != 20
+        or len(ids) != 20
+        or len(assets) != 20
+        or any(not PHOTO_ID.fullmatch(photo_id) for photo_id in ids)
+        or {row["category"] for row in photos} != set(PHOTO_CATEGORIES)
+    ):
+        raise ValueError("The smoke fixture must identify 20 unique photos in all six categories.")
+    images.mkdir(parents=True, exist_ok=True)
+    pages = {page["pageid"]: page for page in source.metadata(sorted(assets))}
+    rows = []
+    for row in photos:
+        photo_id = row["photo_id"]
+        item = candidate(pages.get(row["source_asset_id"], {}), row["category"])
+        if item is None or item["licence_id"] != row["licence_id"]:
+            raise ValueError(f"{photo_id} no longer matches its reviewed Commons licence.")
+        filename = f"{photo_id}.jpg"
+        url = item["original_url"] if row["original_download"] else item["media_url"]
+        if source.photo(url, images / filename) != row["sha256"]:
+            raise ValueError(f"{photo_id} no longer matches its reviewed image digest.")
+        rows.append(row | {"filename": filename, "pool": "baseline", "group_id": photo_id})
+    return rows
 
 
 def approved_rows(rows: list[dict], categories: tuple[str, ...]) -> list[dict]:
@@ -188,20 +220,39 @@ def _digest(data: bytes) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--manifest", type=Path, required=True)
+    parser.add_argument(
+        "--smoke", action="store_true", help="Check the fixed Stage 4 smoke cohort."
+    )
+    parser.add_argument("--manifest", type=Path)
     parser.add_argument("--images", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--private-output", type=Path, required=True)
+    parser.add_argument("--private-output", type=Path)
     parser.add_argument("--prompts", choices=PROMPT_VERSIONS, default="v1")
     parser.add_argument("--model", choices=(CLIP_MODEL,), default=CLIP_MODEL)
     parser.add_argument("--checkpoint", required=True, type=Path)
     parser.add_argument("--threads", type=int, choices=range(1, 17), default=2)
     args = parser.parse_args()
     prompts = PROMPT_VERSIONS[args.prompts]
+    if not args.smoke and (args.manifest is None or args.private_output is None):
+        parser.error("--manifest and --private-output are required for a full evaluation.")
+    if args.smoke and (
+        args.prompts != "v1" or args.manifest is not None or args.private_output is not None
+    ):
+        parser.error("--smoke uses the pinned v1 prompts and produces aggregate output only.")
+
     try:
-        rows = read_public_manifest(args.manifest)
-        evaluated = approved_rows(rows, tuple(prompts))
-        verify_images(rows, args.images)
+        if args.smoke:
+            fixture = json.loads(SMOKE_FIXTURE.read_text())
+            with httpx.Client(
+                headers={"User-Agent": AGENT},
+                timeout=40,
+                transport=httpx.HTTPTransport(retries=2),
+            ) as client:
+                evaluated = smoke_rows(Commons(client), args.images, fixture["photos"])
+        else:
+            rows = read_public_manifest(args.manifest)
+            evaluated = approved_rows(rows, tuple(prompts))
+            verify_images(rows, args.images)
         torch.set_num_threads(args.threads)
         torch.use_deterministic_algorithms(True)
         started = perf_counter()
@@ -212,8 +263,28 @@ def main() -> None:
         results, predictions, elapsed = evaluate(
             model, preprocess, tokenizer, prompts, evaluated, args.images
         )
-    except (ValueError, OSError, csv.Error) as error:
+    except (ValueError, OSError, csv.Error, httpx.HTTPError) as error:
         parser.exit(1, f"{error}\n")
+    if args.smoke:
+        reference = json.loads((ROOT / fixture["baseline"]).read_text())
+        reference_accuracy = reference["results"]["ensemble"]["top1"]["accuracy"]
+        measured = results["ensemble"]
+        accuracy = measured["top1"]["accuracy"]
+        receipt = {
+            "revision": os.environ.get("GITHUB_SHA"),
+            "n": measured["n"],
+            "checkpoint_sha256": CHECKPOINT_SHA256,
+            "stage4_top1_reference": reference_accuracy,
+            "minimum_top1": reference_accuracy - SMOKE_TOLERANCE,
+            "top1": measured["top1"],
+        }
+        args.output.mkdir(parents=True, exist_ok=True)
+        (args.output / "eval-smoke.json").write_text(json.dumps(receipt, indent=2) + "\n")
+        print(f"Stage 4 smoke Top-1 {accuracy:.1%} on {measured['n']} fixed photos.")
+        if accuracy < receipt["minimum_top1"]:
+            parser.exit(1, "Smoke Top-1 fell more than 10 points below the Stage 4 baseline.\n")
+        return
+
     baseline = [row for row in evaluated if row["pool"] == "baseline"]
     measured_at = datetime.now(ZoneInfo("America/Chicago")).isoformat(timespec="seconds")
     receipt = {

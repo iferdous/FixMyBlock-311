@@ -2,7 +2,6 @@ name: CI
 
 on:
   push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -42,7 +41,25 @@ jobs:
         run: |
           ruff check .
           ruff format --check .
-          pytest -q
+          pytest -q --cov=backend/app --cov=ml --cov-report=term-missing
+
+      # The fixed cohort checks the evaluation harness for regressions.
+      - name: Score the fixed Stage 4 photo subset
+        if: runner.os == 'Linux'
+        run: |
+          checkpoint="$RUNNER_TEMP/clip.safetensors"
+          curl --fail --silent --show-error --location --retry 2 --max-time 180 \
+            'https://huggingface.co/laion/CLIP-ViT-B-32-laion2B-s34B-b79K/resolve/1a25a446712ba5ee05982a381eed697ef9b435cf/open_clip_model.safetensors' \
+            --output "$checkpoint"
+          python -m ml.evaluate --smoke --checkpoint "$checkpoint" \
+            --images "$RUNNER_TEMP/stage4-smoke" --output "$RUNNER_TEMP/stage4-results"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && runner.os == 'Linux'
+        with:
+          name: stage4-smoke-receipt
+          path: ${{ runner.temp }}/stage4-results/eval-smoke.json
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Verify frontend
         run: |
